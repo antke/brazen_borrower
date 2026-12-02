@@ -22,7 +22,7 @@ import { cardMeta, type Card } from "./cards"
 import { decodeDeckCode, encodeDeckCode, parseCardCode } from "./deck-code"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
-import { notify } from "./notices"
+import { cardsPhrase, notify } from "./notices"
 import { useMyLoans } from "./loans"
 
 export { STATUSES, ZONES, baseName, buyList, deckIssues, deckText, deckTitle, type DeckStatus, type DeckZone } from "../../convex/lib/decks"
@@ -153,38 +153,38 @@ function withCard(lines: DraftLine[], card: Card, zone: DeckZone, printing: Card
   return rest
 }
 
-/** The member's copies of a card, by name (every printing counts): free to use, and out on loan. */
-export type Holding = { free: number; borrowed: number; lent: number }
-export const NO_HOLDING: Holding = { free: 0, borrowed: 0, lent: 0 }
+/** The member's copies of a card, by name (every printing counts): free to use, borrowed, on their way (posted or
+    awaiting postage), and lent out. */
+export type Holding = { free: number; borrowed: number; posted: number; awaiting: number; lent: number }
+export const NO_HOLDING: Holding = { free: 0, borrowed: 0, posted: 0, awaiting: 0, lent: 0 }
 
 /** Where each status's copies come from in the member's hands, in the order a deck takes them: their own free copies,
-    then copies borrowed from someone, then their own out on loan. Copies past those are not in their collection. */
+    then copies borrowed from someone, then their own on their way, then their own out on loan. Copies past those are
+    not in their collection. */
 const SOURCES: [DeckStatus, keyof Holding][] = [
   ["available", "free"],
   ["borrowed", "borrowed"],
+  ["posted", "posted"],
+  ["awaiting", "awaiting"],
   ["lent", "lent"],
 ]
 
 /** Statuses that mean the copy is in the member's hands: a deck with only these is ready to play. */
 export const IN_HAND: DeckStatus[] = ["available", "borrowed"]
 
-/** The member's copies by card name: `rows` from their collection (free and lent per printing), `borrowed` the cards
-    in their open loans as borrower. */
+/** The member's copies by card name: `rows` from their collection (free, posted, awaiting and lent per printing),
+    `borrowed` the cards in their open loans as borrower. */
 export function holdingsByName(
-  rows: { card: { name: string } | null; available: number; lent: number }[],
+  rows: { card: { name: string } | null; available: number; lent: number; posted?: number; awaiting?: number }[],
   borrowed: { card: { name: string } | null; quantity: number }[] = []
 ) {
   const holdings = new Map<string, Holding>()
   const add = (card: { name: string } | null, more: Partial<Holding>) => {
     if (!card) return
     const held = holdings.get(baseName(card.name)) ?? NO_HOLDING
-    holdings.set(baseName(card.name), {
-      free: held.free + (more.free ?? 0),
-      borrowed: held.borrowed + (more.borrowed ?? 0),
-      lent: held.lent + (more.lent ?? 0),
-    })
+    holdings.set(baseName(card.name), Object.fromEntries(Object.entries(held).map(([k, n]) => [k, n + (more[k as keyof Holding] ?? 0)])) as Holding)
   }
-  for (const { card, available, lent } of rows) add(card, { free: available, lent })
+  for (const { card, available, lent, posted = 0, awaiting = 0 } of rows) add(card, { free: available, lent, posted, awaiting })
   for (const { card, quantity } of borrowed) add(card, { borrowed: quantity })
   return holdings
 }
@@ -193,9 +193,9 @@ const copiesNamed = (lines: { card: { name: string }; quantity: number; status: 
   lines.filter((l) => l.status === status && baseName(l.card.name) === name).reduce((sum, l) => sum + l.quantity, 0)
 
 /** The status for one more copy of a card, so a deck never counts more copies than the member has: available while
-    they have free copies the deck isn't using yet, then borrowed while copies they've borrowed are left, then lent
-    while they have copies out on loan, then not in collection. (2 free, 1 lent: the 3rd copy is lent and a 4th not in
-    collection.) Copies marked posted or awaiting don't count. */
+    they have free copies the deck isn't using yet, then borrowed while copies they've borrowed are left, then posted
+    and awaiting while copies are on their way, then lent while they have copies out on loan, then not in collection.
+    (2 free, 1 lent: the 3rd copy is lent and a 4th not in collection.) */
 export function nextStatus(card: { name: string }, lines: DraftLine[], holding: Holding): DeckStatus {
   const name = baseName(card.name)
   return SOURCES.find(([status, from]) => copiesNamed(lines, name, status) < holding[from])?.[0] ?? "missing"
@@ -457,13 +457,18 @@ export function useDeckDraft(deck?: Deck) {
 
   async function save(using = lines) {
     try {
-      await saveDeck({
+      const saved = await saveDeck({
         id: deck?._id as Id<"decks"> | undefined,
         name,
         cards: using.map((l) => ({ cardId: l.card._id, quantity: l.quantity, zone: l.zone, status: l.status })),
       })
       setError("")
-      notify({ title: labels.deckSaved(deckTitle(name, using)) })
+      // Copies marked as the member's own join their collection (up to 3 of a card); the notice says which did.
+      const added = saved?.added ?? []
+      notify({
+        title: labels.deckSaved(deckTitle(name, using)),
+        ...(added.length ? { description: labels.addedToCollection(cardsPhrase(added)) } : {}),
+      })
       return true
     } catch (e) {
       setError(errorMessage(e))

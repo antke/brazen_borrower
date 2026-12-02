@@ -41,6 +41,11 @@ export default defineSchema({
     ownerId: v.id("users"),
     cardId: v.id("cards"),
     quantity: v.number(),
+    /** Of those copies, how many are on their way (posted, or paid for and awaiting postage) or lent with no loan
+        recorded (a deck said so, the borrower unknown). Copies on recorded loans are counted from the loans. */
+    posted: v.optional(v.number()),
+    awaiting: v.optional(v.number()),
+    lentUnrecorded: v.optional(v.number()),
   }).index("by_owner_card", ["ownerId", "cardId"]),
   loans: defineTable({
     lender: party,

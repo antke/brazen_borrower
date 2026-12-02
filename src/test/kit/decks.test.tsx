@@ -252,7 +252,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("a card in hand in any printing, or borrowed, counts as the member's when browsing", async () => {
     const alt = { ...unit, _id: "c4", name: "Calm Unit (Alternate Art)", number: "006a" }
     queries["catalog:list"] = [...deckCatalogue, alt]
-    const row = (card: typeof unit, available: number) => ({ _id: `p${card._id}`, ownerId: "u1", owner: "Ana", cardId: card._id, card, quantity: available, lent: 0, available })
+    const row = (card: typeof unit, available: number) => ({ _id: `p${card._id}`, ownerId: "u1", owner: "Ana", cardId: card._id, card, quantity: available, onLoan: 0, lent: 0, posted: 0, awaiting: 0, available })
     queries["pool:mine"] = [row(unit, 1), row(alt, 1)]
     queries["loans:mine"] = [
       { _id: "l9", lender: { userId: "u2", name: "Bob" }, borrower: { userId: "u1", name: "Alice" }, lentAt: 0, items: [{ cardId: "f0", quantity: 1, card: fillers[0] }] },

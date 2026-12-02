@@ -15,7 +15,7 @@ beforeEach(() => {
   for (const fn of Object.values(mutations)) fn.mockClear()
   session.me = members[0]
   queries["pool:mine"] = [
-    { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 2, owner: "Alice", card: catalogue[1], lent: 1, available: 1 },
+    { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 2, owner: "Alice", card: catalogue[1], onLoan: 1, lent: 1, posted: 0, awaiting: 0, available: 1 },
   ]
   queries["loans:mine"] = [
     {
@@ -88,8 +88,8 @@ describe.each(kitCases)("%s kit: me", (_, { MePage }) => {
 
   test("the collection filters by card type and rune", async () => {
     queries["pool:mine"] = [
-      { _id: "e1", ownerId: "u1", cardId: "c1", quantity: 1, owner: "Alice", card: { ...catalogue[0], type: "Spell", domains: ["Fury"] }, lent: 0, available: 1 },
-      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: { ...catalogue[1], type: "Unit", domains: ["Calm"] }, lent: 0, available: 1 },
+      { _id: "e1", ownerId: "u1", cardId: "c1", quantity: 1, owner: "Alice", card: { ...catalogue[0], type: "Spell", domains: ["Fury"] }, onLoan: 0, lent: 0, posted: 0, awaiting: 0, available: 1 },
+      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: { ...catalogue[1], type: "Unit", domains: ["Calm"] }, onLoan: 0, lent: 0, posted: 0, awaiting: 0, available: 1 },
     ]
     queries["loans:mine"] = []
     render(<MePage />)

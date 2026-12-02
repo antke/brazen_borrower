@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { assertCanLend, assertCanSetCopies, assertQuantity, freeCopies, lentOut, poolTopUp, splitReturn, toCard } from "./cards"
+import { assertCanLend, assertCanSetCopies, assertQuantity, fitStatuses, freeCopies, lentOut, placement, poolTopUp, splitReturn, toCard } from "./cards"
 
 test("toCard keeps the printed number's letter suffix and upper-cases the set", () => {
   expect(
@@ -77,4 +77,15 @@ test("splitReturn refuses cards that aren't on the loan and more copies than wer
   expect(() => splitReturn(lent, [{ cardId: "z", quantity: 1 }])).toThrow("isn't on this loan")
   expect(() => splitReturn(lent, [{ cardId: "a", quantity: 3 }])).toThrow("more copies than were lent")
   expect(() => splitReturn(lent, [{ cardId: "a", quantity: 0 }])).toThrow("whole number")
+})
+
+test("a collection row's copies are lent (on loans or not), posted, awaiting, and the rest free", () => {
+  expect(placement({ quantity: 4, posted: 1, lentUnrecorded: 1 }, 1)).toEqual({ onLoan: 1, lent: 2, posted: 1, awaiting: 0, available: 1 })
+  expect(placement({ quantity: 1, awaiting: 3 }, 0).available).toBe(0)
+})
+
+test("stored statuses fit the copies left after loans: lent first, then posted, then awaiting", () => {
+  expect(fitStatuses(3, 1, { lentUnrecorded: 1, posted: 2, awaiting: 1 })).toEqual({ lentUnrecorded: 1, posted: 1, awaiting: 0 })
+  expect(fitStatuses(5, 0, { posted: 2 })).toEqual({ lentUnrecorded: 0, posted: 2, awaiting: 0 })
+  expect(fitStatuses(1, 2, { posted: 1 })).toEqual({ lentUnrecorded: 0, posted: 0, awaiting: 0 })
 })

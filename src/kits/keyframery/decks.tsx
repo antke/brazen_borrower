@@ -832,6 +832,8 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
   const section = ({ label, zones }: (typeof SECTIONS)[number]) => {
     const lines = linesIn(zones)
     const shown = shownIn(zones)
+    // The viewer leaves out a section with nothing to show (filtered away, or an empty sideboard), as FitDeck does.
+    if (viewOnly && shown.length === 0) return null
     return (
       <section key={label} aria-label={label} className="flex flex-col gap-2">
         {/* Each zone's own count, so a shared row still says what's missing where. The viewer has a heading instead,
@@ -916,7 +918,8 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
           )
         })}
       </div>
-      <div className={cn("flex shrink-0 flex-wrap gap-1.5", viewOnly && "lg:flex-1 lg:items-center")}>
+      <div className={cn("flex shrink-0 flex-col gap-2", viewOnly && "lg:flex-1 lg:flex-row lg:items-center")}>
+      <div className="flex flex-wrap items-center gap-1.5 lg:mr-auto">
         <div role="group" aria-label={labels.deckView} className="flex gap-1">
           {(["grid", "list"] as const).map((v) => (
             <Button
@@ -944,7 +947,7 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
         </Button>
         {/* Picking happens in this line, beside Select (a second click ends it and lets the picks go), so the deck below
             keeps its height. */}
-        <div className="mr-auto flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <Button size="sm" variant={selecting ? "primary" : "default"} aria-pressed={selecting} onClick={() => toggleSelecting(!selecting)}>
             <ListChecksIcon aria-hidden="true" />
             {labels.selectCards}
@@ -973,8 +976,11 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
             </div>
           )}
         </div>
-        {/* Five statuses don't fit by name beside the view toggle, so each filter is its icon and the deck's copies in that
-            status; the name shows on hover and to screen readers. */}
+      </div>
+        {/* Six statuses don't fit by name, so each filter is its icon and the deck's copies in that status; the name shows
+            on hover and to screen readers. They get a row of their own, evenly spaced (two rows of three on a phone, where
+            six don't fit), and sit beside the other controls only in the viewer on a wide window. */}
+        <div role="group" aria-label={labels.statusFilters} className={cn("grid grid-cols-3 gap-1.5 sm:grid-cols-6", viewOnly && "lg:flex")}>
         {STATUSES.map(({ status, label }) => {
           const on = statuses.includes(status)
           const copies = draft.lines.filter((l) => l.status === status).reduce((sum, l) => sum + l.quantity, 0)
@@ -993,6 +999,7 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
             </Button>
           )
         })}
+        </div>
       </div>
       </div>
       {editing && (
@@ -1274,24 +1281,30 @@ function DeckViewer({ deck, title, open, onOpenChange }: { deck: Deck; title: st
 
 function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const draft = useDeckDraft(deck)
+  // On a phone the deck's actions are icons (named by tooltips), so the title keeps the line beside them.
+  const roomy = useMinWidth(640)
+  const edit = (
+    <Button size={roomy ? "sm" : "icon-lg"} aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
+      <PencilIcon aria-hidden="true" />
+      {roomy && "Edit deck"}
+    </Button>
+  )
   return (
     // data-deck-viewer: the viewer's larger counts and tags (globals.css).
     <div data-deck-viewer="" className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* Edit beside the title, clear of the corner close key (pr-9), so the cards keep the height. */}
-      <div className="flex items-start gap-4 pr-9">
-        <DialogHeader className="min-w-0 flex-1">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.</DialogDescription>
-        </DialogHeader>
-        {/* In line with the close key: the same 28px height (sm), raised to its 14px top from the sheet's 20px padding. */}
-        <div className="-mt-1.5 flex gap-2">
-          <ExportDialog title={title} lines={draft.lines} />
-          <Button size="sm" aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
-            <PencilIcon aria-hidden="true" />
-            Edit deck
-          </Button>
+      {/* The header keeps clear of the corner close key; the title and the deck's actions share its line, and the
+          description runs the full width beneath. */}
+      <DialogHeader>
+        <div className="flex items-start gap-3">
+          <DialogTitle className="min-w-0 flex-1">{title}</DialogTitle>
+          {/* Level with the close key: a phone's 40px key from 16px down, the 28px key from 14px elsewhere. */}
+          <div className="-mt-0.5 flex shrink-0 gap-2 sm:-mt-1.5">
+            <ExportDialog title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
+            {roomy ? edit : <Tip label="Edit deck">{edit}</Tip>}
+          </div>
         </div>
-      </div>
+        <DialogDescription>Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.</DialogDescription>
+      </DialogHeader>
       <ErrorAlert message={draft.error} />
       <DeckPane draft={draft} viewOnly />
     </div>
@@ -1305,12 +1318,12 @@ const EXPORTS = [
   { value: "code", label: "Deck code", about: "The code Piltover Archive and other Riftbound deck sites import." },
 ] as const
 
-/** `compact` (the decks list): the key is just its icon, named by a tooltip. */
-function ExportDialog({ title, lines, compact }: { title: string; lines: DraftLine[]; compact?: boolean }) {
+/** `compact` (the decks list, the viewer on a phone): the key is just its icon at that size, named by a tooltip. */
+function ExportDialog({ title, lines, compact }: { title: string; lines: DraftLine[]; compact?: "icon-sm" | "icon-lg" }) {
   // A new key each opening starts the dialog afresh: the deck list, nothing copied yet.
   const [opened, setOpened] = useState(0)
   const trigger = (
-    <DialogTrigger render={<Button size={compact ? "icon-sm" : "sm"} aria-label={labels.exportDeck(title)} />}>
+    <DialogTrigger render={<Button size={compact ?? "sm"} aria-label={labels.exportDeck(title)} />}>
       <ShareIcon aria-hidden="true" />
       {!compact && "Export"}
     </DialogTrigger>
@@ -1495,7 +1508,7 @@ function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
               <PencilIcon aria-hidden="true" />
             </Button>
           </Tip>
-          <ExportDialog title={title} lines={lines} compact />
+          <ExportDialog title={title} lines={lines} compact="icon-sm" />
           <DeleteDeckDialog title={title} onDelete={onDelete} />
         </span>
       </TableCell>

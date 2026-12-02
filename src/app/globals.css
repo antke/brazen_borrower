@@ -282,6 +282,10 @@ main > [data-slot="card"][data-tone="quiet"] {
     height: 2.5rem;
     border-radius: 10px;
   }
+  /* The header keeps clear of the bigger key: it reaches 2.25rem into the sheet's padding, plus a gap. */
+  [data-slot="dialog-content"] [data-slot="dialog-header"] {
+    padding-right: 2.75rem;
+  }
   [data-slot="dialog-content"] > [data-variant="icon"] svg {
     width: 1.25rem;
     height: 1.25rem;

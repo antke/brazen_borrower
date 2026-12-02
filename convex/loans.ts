@@ -1,8 +1,10 @@
 import { v, type Infer } from "convex/values"
-import type { Doc } from "./_generated/dataModel"
-import { mutation, query, type QueryCtx } from "./_generated/server"
+import type { Doc, Id } from "./_generated/dataModel"
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { currentUser, requireUser } from "./lib/auth"
 import { assertCanLend, assertQuantity, lentOut, poolTopUp, splitReturn } from "./lib/cards"
+import { syncDecks } from "./lib/collection"
+import { baseName } from "./lib/decks"
 import { cleanName, sameParty } from "./lib/parties"
 import { loanItem, partyInput } from "./schema"
 
@@ -73,12 +75,16 @@ export const create = mutation({
         .query("pool")
         .withIndex("by_owner_card", (q) => q.eq("ownerId", me._id).eq("cardId", item.cardId))
         .unique()
-      const holding = { offered: offer?.quantity, lent: out.get(`${me._id}:${item.cardId}`) ?? 0 }
+      const onLoan = out.get(`${me._id}:${item.cardId}`) ?? 0
+      // Copies on their way can't be lent; copies already lent with no loan recorded can: this records them.
+      const holding = { offered: offer?.quantity, lent: onLoan + (offer?.posted ?? 0) + (offer?.awaiting ?? 0) }
       assertCanLend(item, holding, card.name)
-      checked.push({ item, change: poolTopUp(item, holding) })
+      checked.push({ item, offer, change: poolTopUp(item, { offered: offer?.quantity, lent: onLoan }) })
     }
-    for (const { item, change } of checked)
+    for (const { item, offer, change } of checked) {
       if (change) await ctx.db.insert("pool", { ownerId: me._id, cardId: item.cardId, quantity: change.to })
+      else if (offer?.lentUnrecorded) await ctx.db.patch(offer._id, { lentUnrecorded: Math.max(0, offer.lentUnrecorded - item.quantity) })
+    }
     return ctx.db.insert("loans", { lender, borrower, items: args.items, lentAt: Date.now() })
   },
 })
@@ -89,9 +95,18 @@ export const markReturned = mutation({
     await requireUser(ctx)
     const loan = await ctx.db.get(id)
     if (!loan) throw new Error("Unknown loan")
-    if (loan.returnedAt === undefined) await ctx.db.patch(id, { returnedAt: Date.now() })
+    if (loan.returnedAt !== undefined) return
+    await ctx.db.patch(id, { returnedAt: Date.now() })
+    await cameBack(ctx, loan.lender, loan.items)
   },
 })
+
+/** Copies back from a loan are in the lender's hands: their decks stop counting them as lent (syncDecks). */
+async function cameBack(ctx: MutationCtx, lender: Doc<"loans">["lender"], items: { cardId: Id<"cards"> }[]) {
+  if (!lender.userId) return
+  const cards = await Promise.all(items.map((i) => ctx.db.get(i.cardId)))
+  await syncDecks(ctx, lender.userId, cards.flatMap((c) => (c ? [baseName(c.name)] : [])))
+}
 
 /** Some of a loan's cards came back early. They move to a returned copy of the loan (same people,
     same lent date), and the rest stay out on this one; everything coming back just marks it returned. */
@@ -105,8 +120,11 @@ export const returnCards = mutation({
     if (items.length === 0) throw new Error("Pick at least one card that came back")
     const { returned, stillOut } = splitReturn(loan.items, items)
     const returnedAt = Date.now()
-    if (stillOut.length === 0) return ctx.db.patch(id, { returnedAt })
-    await ctx.db.patch(id, { items: stillOut })
-    await ctx.db.insert("loans", { lender: loan.lender, borrower: loan.borrower, items: returned, lentAt: loan.lentAt, returnedAt })
+    if (stillOut.length === 0) await ctx.db.patch(id, { returnedAt })
+    else {
+      await ctx.db.patch(id, { items: stillOut })
+      await ctx.db.insert("loans", { lender: loan.lender, borrower: loan.borrower, items: returned, lentAt: loan.lentAt, returnedAt })
+    }
+    await cameBack(ctx, loan.lender, returned)
   },
 })

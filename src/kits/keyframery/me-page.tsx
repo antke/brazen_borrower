@@ -1,11 +1,11 @@
 "use client"
 
-import { ArrowDownWideNarrowIcon, ArrowUpNarrowWideIcon, LayoutGridIcon, ListIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownWideNarrowIcon, ArrowUpNarrowWideIcon, LayoutGridIcon, ListIcon, MailIcon, Trash2Icon } from "lucide-react"
 import Image from "next/image"
 import { useState } from "react"
 import { cardLabel } from "@/core/cards"
 import { labels } from "@/core/labels"
-import { DOMAINS } from "@/core/decks"
+import { DOMAINS, STATUSES } from "@/core/decks"
 import { useSession } from "@/core/people"
 import { useMyOffers, type CollectionSortKey, type CollectionView } from "@/core/pool"
 import mark from "@/images/borrower_mark.png"
@@ -13,17 +13,19 @@ import { Badge } from "@/kits/keyframery/ui/badge"
 import { Button } from "@/kits/keyframery/ui/button"
 import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
 import { Card, CardContent, CardHeader, CardTitle } from "@/kits/keyframery/ui/card"
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/kits/keyframery/ui/dialog"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
 import { AddCardsDialog } from "./add-cards-dialog"
 import { CardCell, CardTile, DomainIcon, Domains } from "./cards"
-import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput } from "./fields"
+import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, Tip } from "./fields"
 import { NewLoanDialog } from "./new-loan-dialog"
 import { PageHeader, SignIn } from "./shell"
 
 const VIEWS: { value: CollectionView; label: string; empty: string }[] = [
   { value: "all", label: "All", empty: "Your collection is empty. Add cards to start." },
   { value: "lent", label: "Cards lent", empty: "You haven't lent any cards out." },
+  { value: "coming", label: "On the way", empty: "No cards are posted or awaiting postage." },
   { value: "borrowed", label: "Cards borrowed", empty: "You aren't borrowing any cards." },
 ]
 
@@ -76,11 +78,57 @@ function RowRemove({ offers, row }: { offers: Offers; row: Row }) {
   )
 }
 
-/** Where a card's copies are: free to lend (lit when there are some), lent out, borrowed. */
+/** Where the copies of a card the member owns are, past the free ones: lent (on a recorded loan or not), posted and
+    awaiting postage. Each change saves at once; fewer means they arrived or came back, and decks follow. */
+function RowStatuses({ offers, row }: { offers: Offers; row: Row }) {
+  const { offer } = row
+  if (!offer) return null
+  const name = rowName(row)
+  return (
+    <Dialog>
+      <Tip label="Where the copies are">
+        <DialogTrigger render={<Button size="icon-sm" aria-label={labels.collectionStatuses(name)} />}>
+          <MailIcon aria-hidden="true" />
+        </DialogTrigger>
+      </Tip>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogClose variant="icon" />
+        <DialogHeader>
+          <DialogTitle>{name}</DialogTitle>
+          <DialogDescription>
+            {offer.quantity} in your collection, {offer.available} free.
+            {offer.onLoan > 0 && ` ${offer.onLoan} on recorded loans: mark those returned on the loan.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="mt-4 flex flex-wrap gap-3">
+          {STATUSES.filter((s) => s.status === "lent" || s.status === "posted" || s.status === "awaiting").map(({ status, label }) => {
+            const key = status as "lent" | "posted" | "awaiting"
+            return (
+              <Copies
+                key={status}
+                label={label}
+                min={key === "lent" ? offer.onLoan : 0}
+                // Only free copies can take a status.
+                max={offer[key] + offer.available}
+                value={offer[key]}
+                onValueChange={(n) => void offers.setStatus(offer, key, n)}
+              />
+            )
+          })}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Where a card's copies are: free to lend (lit when there are some), lent out, on their way, borrowed. */
 function holding(row: Row) {
   return [
     ...(row.offer ? [{ key: "free", text: `${row.offer.available} free`, lit: row.offer.available > 0 }] : []),
     ...(row.offer?.lent ? [{ key: "lent", text: `${row.offer.lent} lent`, lit: false }] : []),
+    ...(row.offer?.posted ? [{ key: "posted", text: `${row.offer.posted} posted`, lit: false }] : []),
+    ...(row.offer?.awaiting ? [{ key: "awaiting", text: `${row.offer.awaiting} awaiting postage`, lit: false }] : []),
     ...(row.borrowed ? [{ key: "borrowed", text: `${row.borrowed} borrowed`, lit: false }] : []),
   ]
 }
@@ -111,7 +159,7 @@ function CollectionList({ offers }: { offers: Offers }) {
             Copies
           </TableHead>
           <TableHead>
-            <span className="sr-only">Remove</span>
+            <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -134,7 +182,10 @@ function CollectionList({ offers }: { offers: Offers }) {
               <RowCopies offers={offers} row={row} />
             </TableCell>
             <TableCell>
-              <RowRemove offers={offers} row={row} />
+              <div className="flex gap-1.5">
+                <RowStatuses offers={offers} row={row} />
+                <RowRemove offers={offers} row={row} />
+              </div>
             </TableCell>
           </TableRow>
         ))}
@@ -158,7 +209,10 @@ function CollectionGrid({ offers }: { offers: Offers }) {
               {row.offer && (
                 <div className="flex w-full items-center justify-between gap-2">
                   <RowCopies offers={offers} row={row} />
-                  <RowRemove offers={offers} row={row} />
+                  <div className="flex gap-1.5">
+                    <RowStatuses offers={offers} row={row} />
+                    <RowRemove offers={offers} row={row} />
+                  </div>
                 </div>
               )}
             </CardTile>

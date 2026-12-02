@@ -96,7 +96,7 @@ describe.each(kitCases)("%s kit: loans", (_, { LoansPage }) => {
 
   test("cards that aren't in your collection are marked, and a card with every copy lent out can't be lent again", async () => {
     queries["pool:list"] = [
-      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], lent: 1, available: 0 },
+      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], onLoan: 1, lent: 1, posted: 0, awaiting: 0, available: 0 },
     ]
     render(<LoansPage />)
     const result = await agent.act({
@@ -176,8 +176,8 @@ describe.each(kitCases)("%s kit: loans", (_, { LoansPage }) => {
 
   test("an empty card search offers your own collection, and typing switches to the catalogue", async () => {
     queries["pool:list"] = [
-      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], lent: 0, available: 1 },
-      { _id: "e3", ownerId: "u2", cardId: "c3", quantity: 1, owner: "Bob", card: catalogue[2], lent: 0, available: 1 },
+      { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], onLoan: 0, lent: 0, posted: 0, awaiting: 0, available: 1 },
+      { _id: "e3", ownerId: "u2", cardId: "c3", quantity: 1, owner: "Bob", card: catalogue[2], onLoan: 0, lent: 0, posted: 0, awaiting: 0, available: 1 },
     ]
     const user = userEvent.setup()
     render(<LoansPage />)

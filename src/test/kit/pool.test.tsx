@@ -12,8 +12,8 @@ const agent = createAgent()
 
 beforeEach(() => {
   queries["pool:list"] = [
-    { _id: "e1", ownerId: "u2", cardId: "c3", quantity: 3, owner: "Bob", card: catalogue[2], lent: 1, available: 2 },
-    { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], lent: 0, available: 1 },
+    { _id: "e1", ownerId: "u2", cardId: "c3", quantity: 3, owner: "Bob", card: catalogue[2], onLoan: 1, lent: 1, posted: 0, awaiting: 0, available: 2 },
+    { _id: "e2", ownerId: "u1", cardId: "c2", quantity: 1, owner: "Alice", card: catalogue[1], onLoan: 0, lent: 0, posted: 0, awaiting: 0, available: 1 },
   ]
 })
 

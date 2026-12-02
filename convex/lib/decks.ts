@@ -124,6 +124,72 @@ export function buyList(lines: DeckLine[]) {
   return [...counts].sort(([a], [b]) => a.localeCompare(b, "en")).map(([name, n]) => `${n} ${name}\n`).join("")
 }
 
+/** Statuses that say a copy is the member's own: in hand, lent out, or bought and on its way. Borrowed copies are
+    someone else's. */
+export const OWN: DeckStatus[] = ["available", "lent", "posted", "awaiting"]
+/** The most copies of a card a deck puts in its owner's collection: every deck repeats its staples, so past this the
+    member types the real number on the collection page. */
+export const AUTO_COLLECTED = 3
+
+type StatusLine<C> = { card: C; quantity: number; status: DeckStatus }
+
+/** The copies a deck save puts in the member's collection. For each card (every printing counts) whose own copies in
+    the deck went up, the collection gets up to that many, never past AUTO_COLLECTED in all. `have` is the collection's
+    copies by card name; new copies go to the deck's printing. Nothing is ever taken out. */
+export function collectionTopUps<C extends { name: string }>(before: StatusLine<C>[], after: StatusLine<C>[], have: Map<string, number>) {
+  const own = (lines: StatusLine<C>[], name: string) =>
+    lines.filter((l) => OWN.includes(l.status) && baseName(l.card.name) === name).reduce((sum, l) => sum + l.quantity, 0)
+  const names = new Set(after.filter((l) => OWN.includes(l.status)).map((l) => baseName(l.card.name)))
+  return [...names].flatMap((name) => {
+    const now = own(after, name)
+    if (now <= own(before, name)) return []
+    const quantity = Math.min(now, AUTO_COLLECTED) - (have.get(name) ?? 0)
+    const card = after.find((l) => OWN.includes(l.status) && baseName(l.card.name) === name)!.card
+    return quantity > 0 ? [{ card, quantity }] : []
+  })
+}
+
+/** The statuses the collection keeps too; a deck can't claim more copies of a card in one of them than it has. */
+export const SHARED = ["lent", "posted", "awaiting"] as const satisfies DeckStatus[]
+
+/** How a save changed the deck's copies of each card (every printing) in each shared status: one entry per card and
+    status that moved, with the counts before and after and the printing to put new ones on. */
+export function statusShifts<C extends { name: string }>(before: StatusLine<C>[], after: StatusLine<C>[]) {
+  const named = (lines: StatusLine<C>[], name: string) => lines.filter((l) => baseName(l.card.name) === name)
+  const count = (lines: StatusLine<C>[], status: DeckStatus) => lines.filter((l) => l.status === status).reduce((sum, l) => sum + l.quantity, 0)
+  const names = new Set([...before, ...after].map((l) => baseName(l.card.name)))
+  return [...names].flatMap((name) => {
+    const [was, now] = [named(before, name), named(after, name)]
+    return SHARED.flatMap((status) => {
+      const [from, to] = [count(was, status), count(now, status)]
+      const card = (now.find((l) => l.status === status) ?? now[0] ?? was[0]).card
+      return from === to ? [] : [{ name, status, from, to, card }]
+    })
+  })
+}
+
+type StoredLine = { cardId: string; quantity: number; zone: DeckZone; status: DeckStatus }
+
+/** A deck's lines with at most `max` copies of the card `name` (every printing) in `status`. The copies over it arrived
+    or came back, so they turn available, joining the card's available line in their zone. Last lines give first. */
+export function capStatus<L extends StoredLine>(lines: L[], nameOf: (cardId: L["cardId"]) => string, name: string, status: DeckStatus, max: number): L[] {
+  const isIt = (l: L) => l.status === status && baseName(nameOf(l.cardId)) === name
+  let over = lines.filter(isIt).reduce((sum, l) => sum + l.quantity, 0) - Math.max(0, max)
+  if (over <= 0) return lines
+  const next = lines.map((l) => ({ ...l }))
+  for (const line of next.toReversed()) {
+    if (over === 0) break
+    if (!isIt(line)) continue
+    const moved = Math.min(over, line.quantity)
+    over -= moved
+    line.quantity -= moved
+    const into = next.find((l) => l.cardId === line.cardId && l.zone === line.zone && l.status === "available")
+    if (into) into.quantity += moved
+    else next.push({ ...line, quantity: moved, status: "available" })
+  }
+  return next.filter((l) => l.quantity > 0)
+}
+
 const HEADINGS: Record<string, DeckZone> = {
   legend: "legend",
   champion: "champion",

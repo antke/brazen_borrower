@@ -1,7 +1,10 @@
 import { v } from "convex/values"
-import { mutation, query } from "./_generated/server"
+import type { Doc, Id } from "./_generated/dataModel"
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { currentUser, requireUser } from "./lib/auth"
-import { assertQuantity } from "./lib/cards"
+import { assertQuantity, fitStatuses } from "./lib/cards"
+import { myRows, syncDecks } from "./lib/collection"
+import { baseName, collectionTopUps, statusShifts, type DeckStatus } from "./lib/decks"
 import { deckCard } from "./schema"
 
 /** The signed-in member's decks with their cards, newest change first; empty when signed out. */
@@ -35,6 +38,7 @@ export const save = mutation({
     }
     if (name.trim().length > 80) throw new Error("Deck names are 80 characters at most")
     const seen = new Set<string>()
+    const after: Line[] = []
     for (const line of cards) {
       assertQuantity(line.quantity)
       // A card's copies in a zone can be split by status (2 available, 1 posted), one line each.
@@ -43,15 +47,67 @@ export const save = mutation({
       seen.add(key)
       const card = await ctx.db.get(line.cardId)
       if (!card) throw new Error("Unknown card")
+      after.push({ ...line, card })
     }
+    const before = id ? await withCards(ctx, (await ctx.db.get(id))!.cards) : []
     const deck = { name: name.trim(), cards, updatedAt: Date.now() }
-    if (id) {
-      await ctx.db.patch(id, deck)
-      return id
-    }
-    return ctx.db.insert("decks", { ownerId: user._id, ...deck })
+    const deckId = id ?? (await ctx.db.insert("decks", { ownerId: user._id, ...deck }))
+    if (id) await ctx.db.patch(id, deck)
+    return { id: deckId, added: await collect(ctx, user._id, before, after, deckId) }
   },
 })
+
+type Line = { card: Doc<"cards">; quantity: number; status: DeckStatus }
+
+const withCards = async (ctx: QueryCtx, lines: Doc<"decks">["cards"]): Promise<Line[]> =>
+  (await Promise.all(lines.map(async (l) => ({ ...l, card: await ctx.db.get(l.cardId) })))).flatMap((l) => (l.card ? [{ ...l, card: l.card }] : []))
+
+/** Marking a deck's copies as the member's own (available, lent, posted, awaiting) puts them in their collection too,
+    up to AUTO_COLLECTED copies of a card (collectionTopUps). Returns what went in, for the notice. */
+async function collect(ctx: MutationCtx, ownerId: Id<"users">, before: Line[], after: Line[], deckId: Id<"decks">) {
+  const rows = await ctx.db
+    .query("pool")
+    .withIndex("by_owner_card", (q) => q.eq("ownerId", ownerId))
+    .collect()
+  const have = new Map<string, number>()
+  for (const row of rows) {
+    const card = await ctx.db.get(row.cardId)
+    if (card) have.set(baseName(card.name), (have.get(baseName(card.name)) ?? 0) + row.quantity)
+  }
+  const added = collectionTopUps(before, after, have)
+  for (const { card, quantity } of added) {
+    const row = rows.find((r) => r.cardId === card._id)
+    if (row) await ctx.db.patch(row._id, { quantity: row.quantity + quantity })
+    else await ctx.db.insert("pool", { ownerId, cardId: card._id, quantity })
+  }
+  await shiftStatuses(ctx, ownerId, statusShifts(before, after), deckId)
+  return added.map(({ card, quantity }) => ({ name: baseName(card.name), quantity }))
+}
+
+/** The collection follows the deck's lent, posted and awaiting copies: more of them raise the collection's count to at
+    least the deck's (on the deck's printing), fewer lower it by as many (they arrived or came back), and then the
+    member's other decks give up copies the collection no longer has in that status (syncDecks). */
+async function shiftStatuses(ctx: MutationCtx, ownerId: Id<"users">, shifts: ReturnType<typeof statusShifts<Doc<"cards">>>, deckId: Id<"decks">) {
+  for (const { name, status, from, to, card } of shifts) {
+    const rows = (await myRows(ctx, ownerId)).filter((r) => r.card && baseName(r.card.name) === name)
+    const field = status === "lent" ? "lentUnrecorded" : status
+    const changes = new Map<(typeof rows)[number], number>()
+    if (to > from) {
+      const row = rows.find((r) => r.row.cardId === card._id) ?? rows[0]
+      const short = to - rows.reduce((sum, r) => sum + r[status], 0)
+      if (row && short > 0) changes.set(row, (row.row[field] ?? 0) + short)
+    } else {
+      let drop = from - to
+      for (const r of rows) {
+        const off = Math.min(drop, r.row[field] ?? 0)
+        if (off > 0) changes.set(r, (r.row[field] ?? 0) - off)
+        drop -= off
+      }
+    }
+    for (const [r, n] of changes) await ctx.db.patch(r.row._id, fitStatuses(r.row.quantity, r.onLoan, { ...r.row, [field]: n }))
+  }
+  await syncDecks(ctx, ownerId, shifts.filter((s) => s.to < s.from).map((s) => s.name), deckId)
+}
 
 export const remove = mutation({
   args: { id: v.id("decks") },

@@ -109,7 +109,8 @@ export function useLoanDraft() {
   const offers = new Map(pool?.filter((r) => r.ownerId === me?._id).map((r) => [r.cardId as string, r]))
   const freeOf = (card: Card) => {
     const offer = offers.get(card._id)
-    return offer && freeCopies({ offered: offer.quantity, lent: offer.lent })
+    // Copies on their way can't be lent; copies lent with no loan recorded can (a loan records them).
+    return offer && freeCopies({ offered: offer.quantity, lent: offer.onLoan + offer.posted + offer.awaiting })
   }
 
   const addCard = (card: Card) => {
@@ -161,7 +162,7 @@ export function useLoanDraft() {
   // What saving will add to your collection, and how many copies each card can take, worked out the same way the server does it.
   const withPoolNotes = items.map((item) => {
     const offer = offers.get(item.card._id)
-    const change = poolTopUp({ cardId: item.card._id, quantity: item.quantity }, { offered: offer?.quantity, lent: offer?.lent ?? 0 })
+    const change = poolTopUp({ cardId: item.card._id, quantity: item.quantity }, { offered: offer?.quantity, lent: offer?.onLoan ?? 0 })
     const free = freeOf(item.card)
     return {
       ...item,

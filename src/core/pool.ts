@@ -23,7 +23,7 @@ export function usePool() {
   }
 }
 
-export type CollectionView = "all" | "lent" | "borrowed"
+export type CollectionView = "all" | "lent" | "coming" | "borrowed"
 /** A card in the member's hands: their own copies (`offer`, if they have any) and copies they've borrowed. */
 export type CollectionRow = { cardId: string; card: Card | null; offer?: PoolRow; borrowed: number }
 
@@ -38,7 +38,8 @@ export function collectionRows(offers: PoolRow[], borrowed: { cardId: string; qu
 }
 
 export const inView = (row: CollectionRow, view: CollectionView) =>
-  view === "all" || (view === "lent" ? (row.offer?.lent ?? 0) > 0 : row.borrowed > 0)
+  view === "all" ||
+  (view === "lent" ? (row.offer?.lent ?? 0) > 0 : view === "coming" ? (row.offer?.posted ?? 0) + (row.offer?.awaiting ?? 0) > 0 : row.borrowed > 0)
 
 export type CollectionSortKey = "name" | "copies" | "lent" | "borrowed" | "available"
 export type CollectionSort = { key: CollectionSortKey; direction: "ascending" | "descending" }
@@ -84,6 +85,7 @@ export function useMyOffers() {
   const everything = collectionRows(rows ?? [], loans.borrowed.flatMap((l) => l.items))
   const all = everything.filter((r) => matchesCollection(r.card, { filter, type, domains }))
   const setOffer = useMutation(api.pool.set)
+  const setOfferStatus = useMutation(api.pool.setStatus)
   const [copies, setCopies] = useState(1)
   const [error, setError] = useState("")
 
@@ -166,5 +168,14 @@ export function useMyOffers() {
     offer: (card: Card) => save(card._id, (rows?.find((r) => r.cardId === card._id)?.quantity ?? 0) + copies, card.name),
     setRowCopies: (row: PoolRow, quantity: number) => save(row.cardId, quantity),
     withdraw: (row: PoolRow) => save(row.cardId, 0),
+    /** Sets how many of a card's copies are lent, posted or awaiting postage; decks follow when fewer are. */
+    async setStatus(row: PoolRow, status: "lent" | "posted" | "awaiting", copies: number) {
+      try {
+        await setOfferStatus({ cardId: row.cardId, status, copies })
+        setError("")
+      } catch (e) {
+        setError(errorMessage(e))
+      }
+    },
   }
 }

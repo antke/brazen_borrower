@@ -47,7 +47,34 @@ export function lentOut(loans: LoanLike[]) {
   return out
 }
 
-/** A member's holding of one card: copies in their collection (none when it isn't there) and copies lent out. */
+/** The statuses a collection row stores for some of its copies; the rest are free, or on a recorded loan. */
+export type StoredStatuses = { posted?: number; awaiting?: number; lentUnrecorded?: number }
+
+/** Where a collection row's copies are: lent (on recorded loans, `onLoan`, plus lent with no loan recorded), posted,
+    awaiting postage, and the rest free. */
+export function placement(row: { quantity: number } & StoredStatuses, onLoan: number) {
+  const posted = row.posted ?? 0
+  const awaiting = row.awaiting ?? 0
+  const lent = onLoan + (row.lentUnrecorded ?? 0)
+  return { onLoan, lent, posted, awaiting, available: Math.max(0, row.quantity - lent - posted - awaiting) }
+}
+
+/** A row's stored statuses fitted into its copies, in that order of claim: lent with no loan, then posted, then
+    awaiting. Copies on recorded loans come first and can't move. */
+export function fitStatuses(quantity: number, onLoan: number, statuses: StoredStatuses): Required<StoredStatuses> {
+  let room = Math.max(0, quantity - onLoan)
+  const take = (n = 0) => {
+    const got = Math.min(Math.max(0, n), room)
+    room -= got
+    return got
+  }
+  const lentUnrecorded = take(statuses.lentUnrecorded)
+  const posted = take(statuses.posted)
+  return { lentUnrecorded, posted, awaiting: take(statuses.awaiting) }
+}
+
+/** A member's holding of one card: copies in their collection (none when it isn't there) and copies they can't lend
+    (out on loan, or on their way). */
 type Holding = { offered?: number; lent: number }
 
 /**
