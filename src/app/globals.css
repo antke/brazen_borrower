@@ -191,13 +191,14 @@ main > [data-slot="card"][data-tone="quiet"] {
 /* On a phone a table becomes a list. Each row is a block: the main thing (the card, data-col="main")
    and the row's action, if it has one (data-col="end"), share the top line, and the other columns
    follow underneath as one labelled line ("Owner antke  Available 4"), each named by
-   its data-label. The column headings stay in the page for screen readers, just not drawn. */
+   its data-label. The column headings stay in the page for screen readers, just not drawn. Not the stats' tables
+   (data-stats-mix: card mix, draw odds), a few narrow figures under their headings: they stay tables. */
 @media (max-width: 639.98px) {
-  [data-slot="table"],
-  [data-slot="table-body"] {
+  [data-slot="table"]:where(:not([data-stats-mix])),
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] {
     display: block;
   }
-  [data-slot="table-header"] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-header"] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -205,7 +206,7 @@ main > [data-slot="card"][data-tone="quiet"] {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  [data-slot="table-body"] > [data-slot="table-row"] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] > [data-slot="table-row"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -214,44 +215,44 @@ main > [data-slot="card"][data-tone="quiet"] {
     padding: 0.75rem var(--table-padding, 0.75rem);
   }
   /* A table whose labelled line runs to two lines (loans) lets it flow from the left. */
-  [data-slot="table"][data-flow] > [data-slot="table-body"] > [data-slot="table-row"] {
+  [data-slot="table"]:where(:not([data-stats-mix]))[data-flow] > [data-slot="table-body"] > [data-slot="table-row"] {
     justify-content: flex-start;
   }
   /* There the row's action goes last, at the bottom right, so the cards get the whole top line. */
-  [data-slot="table"][data-flow] [data-slot="table-cell"][data-col="end"] {
+  [data-slot="table"]:where(:not([data-stats-mix]))[data-flow] [data-slot="table-cell"][data-col="end"] {
     order: 4;
     margin-left: auto;
   }
   /* The line break between the top line and the labelled line. */
-  [data-slot="table-body"] > [data-slot="table-row"]::after {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] > [data-slot="table-row"]::after {
     content: "";
     order: 2;
     flex-basis: 100%;
   }
-  [data-slot="table-body"] [data-slot="table-cell"] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"] {
     display: flex;
     align-items: center;
     height: auto;
     padding: 0;
     order: 3;
   }
-  [data-slot="table-body"] [data-slot="table-cell"][data-col="main"] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"][data-col="main"] {
     display: block;
     order: 0;
     flex: 1 1 0;
     min-width: 0;
   }
-  [data-slot="table-body"] [data-slot="table-cell"][data-col="end"] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"][data-col="end"] {
     order: 1;
   }
-  [data-slot="table-body"] [data-slot="table-cell"][data-label]::before {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"][data-label]::before {
     content: attr(data-label);
     margin-right: 0.375rem;
     color: var(--table-muted, var(--muted-foreground));
   }
   /* A table whose values read without their column names (icons, coloured tags) keeps the names for screen readers only,
      so the labelled line has room for the row's action at its end. */
-  [data-slot="table"][data-labels="sr"] [data-slot="table-cell"][data-label]::before {
+  [data-slot="table"]:where(:not([data-stats-mix]))[data-labels="sr"] [data-slot="table-cell"][data-label]::before {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -259,11 +260,11 @@ main > [data-slot="card"][data-tone="quiet"] {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  [data-slot="table"][data-labels="sr"] > [data-slot="table-body"] > [data-slot="table-row"] {
+  [data-slot="table"]:where(:not([data-stats-mix]))[data-labels="sr"] > [data-slot="table-body"] > [data-slot="table-row"] {
     row-gap: 0.5rem;
   }
   /* A value that needs no label, like the owner's name, stands out in bold instead. */
-  [data-slot="table-body"] [data-slot="table-cell"][data-strong] {
+  :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"][data-strong] {
     font-weight: 600;
   }
 }
@@ -879,6 +880,10 @@ button[data-card-line] {
 [data-stats-mix] td:first-child {
   white-space: normal;
   min-width: 9rem;
+}
+/* Their headings ("Opening hand", "By turn 3") wrap too, so the figures' columns stay narrow enough for a phone. */
+[data-stats-mix] th {
+  white-space: normal;
 }
 /* Grouped odds: a row is the group ("Each 3-of · 8 cards") over its cards, a line each at the table's size; its
    figures sit level with the group's line. */
