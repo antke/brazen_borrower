@@ -49,8 +49,9 @@ export function deckStats<L extends StatLine>(lines: L[]) {
     domains: [...domains]
       .sort(([a], [b]) => domainOrder.indexOf(a) - domainOrder.indexOf(b))
       .map(([domain, copies]) => ({ domain, copies })),
-    /** Some card has no costs yet: the catalogue was synced before costs were. */
-    unsynced: lines.some((l) => l.card.type !== undefined && l.card.energy === undefined),
+    /** Some card has no costs yet: the catalogue was synced before costs were. Only units, spells and gear have an
+        energy cost; a legend, battlefield or rune never does. */
+    unsynced: lines.some((l) => types.has(l.card.type!) && l.card.energy === undefined),
   }
 }
 

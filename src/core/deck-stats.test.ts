@@ -24,5 +24,6 @@ test("deckStats counts copies into cost columns, types, colours and might", () =
 
 test("deckStats flags cards synced before costs were, and handles an empty zone", () => {
   expect(deckStats([{ card: { type: "Unit" }, quantity: 1 }]).unsynced).toBe(true)
+  expect(deckStats([{ card: { type: "Legend" }, quantity: 1 }, { card: { type: "Battlefield" }, quantity: 1 }]).unsynced).toBe(false)
   expect(deckStats([])).toMatchObject({ copies: 0, averageEnergy: 0, unsynced: false })
 })

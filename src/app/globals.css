@@ -1382,6 +1382,8 @@ td [data-slot="item"] {
 }
 /* The card sits a little off true in its sleeve (table.tsx): shifted and turned within the sleeve's margin. */
 [data-copy] > [data-slot="card-art"] {
+  /* Not inline: on a text baseline it left the line's descender gap under the card, a bar of the sleeve's black. */
+  display: flex;
   width: 100%;
   translate: var(--slip-x, 0) var(--slip-y, 0);
   rotate: var(--slip-r, 0deg);
