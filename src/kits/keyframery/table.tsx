@@ -194,7 +194,7 @@ export function TableCard({
       "--bend-a": `${(at(81 + i, 1) > 0 ? 0 : 90) + (bend > 0 ? 0 : 180) + Math.round(at(82 + i, 15))}deg`,
       "--tilt": `${at(10 + i, 1.8)}deg`,
       "--dx": `${at(20 + i, 2)}px`,
-      "--dy": `${at(30 + i, 3)}px`,
+      "--dy": `${at(30 + i, 1.5)}px`,
       "--slip-x": `${at(40 + i, 0.6)}%`,
       "--slip-y": `${at(50 + i, 0.45)}%`,
       "--slip-r": `${at(60 + i, 0.3)}deg`,
@@ -216,7 +216,7 @@ export function TableCard({
     )
   })
   return (
-    <div data-pile="" data-seed={seed} data-landscape={landscape ? "" : undefined} data-picked={checked ? "" : undefined} style={{ "--copies": copies, "--nudge-y": `${at(1, 4)}px` } as CSSProperties}>
+    <div data-pile="" data-seed={seed} data-landscape={landscape ? "" : undefined} data-picked={checked ? "" : undefined} style={{ "--copies": copies, "--nudge-y": `${at(1, 2)}px` } as CSSProperties}>
       {/* Only a card to pick (a hand's mulligan) is a kit control; the rest just lie there, a plain element with none of a
           control's hover tracking or entrance. */}
       {props.onClick ? (
