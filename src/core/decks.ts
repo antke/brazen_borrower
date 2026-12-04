@@ -271,6 +271,22 @@ export function useMyDecks() {
   }
 }
 
+/** A deck by the id in a link (the member's own, or a public one): undefined while loading, null if it can't be seen. */
+export const useDeck = (id: string | null) => useQuery(api.decks.get, id ? { id } : "skip")
+
+/** Every member's public decks. */
+export function useCommunityDecks() {
+  const decks = useQuery(api.decks.community)
+  return { loading: decks === undefined, decks: decks ?? [] }
+}
+
+/** Makes one of the member's decks public (anyone with its link can view it, and it's in the community decks) or
+    private again. */
+export function useSetDeckPublic() {
+  const setPublic = useMutation(api.decks.setPublic)
+  return (deck: Deck, on: boolean) => setPublic({ id: deck._id, public: on })
+}
+
 /** Finds a card by the name a list gives: the exact printing ("Ahri, Alluring (Alternate Art)") or, by its base name,
     the best printing of it. */
 export function cardFinder(catalogue: Card[], owned: Map<string, number> = new Map()) {
@@ -383,6 +399,8 @@ export function useDeckDraft(deck?: Deck) {
   }
 
   return {
+    /** Someone else's deck (a public one): only to look at. */
+    readOnly: deck !== undefined && !deck.mine,
     // The collection decides each added copy's status, so nothing goes in before it has loaded too.
     loading: catalogue === undefined || collection === undefined || myLoans.loading,
     name,

@@ -22,7 +22,15 @@ export const queries: Record<string, unknown> = {
   "pool:list": [],
   "pool:mine": [],
   "decks:mine": [],
+  "decks:community": [],
 }
+
+type MockDeck = { _id: string; mine?: boolean }
+/** decks:get as the server answers it: the member's own deck (mine) or a public one, else null. */
+const deckById = (id: string) =>
+  ((queries["decks:mine"] as MockDeck[]).map((d) => ({ ...d, mine: d.mine ?? true })) as MockDeck[])
+    .concat(queries["decks:community"] as MockDeck[])
+    .find((d) => d._id === id) ?? null
 export const mutations: Record<string, ReturnType<typeof vi.fn>> = {}
 
 export function convexReactMock() {
@@ -31,6 +39,7 @@ export function convexReactMock() {
     useQuery: (ref: FunctionReference<"query">, args?: unknown) => {
       if (args === "skip") return undefined
       const name = getFunctionName(ref)
+      if (name === "decks:get") return deckById((args as { id: string }).id)
       return name === "users:me" ? session.me : queries[name]
     },
     useMutation: (ref: FunctionReference<"mutation">) => {

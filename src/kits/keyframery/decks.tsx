@@ -7,6 +7,7 @@ import {
   CheckIcon,
   ClipboardPasteIcon,
   EyeIcon,
+  GlobeIcon,
   ClockIcon,
   InfoIcon,
   LayoutGridIcon,
@@ -27,7 +28,7 @@ import {
 } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { LANDSCAPE, PORTRAIT, fitCards, fitLines, useMinWidth } from "@/core/fit"
 import { deckStats, type DeckStats as DeckStatsOf } from "@/core/deck-stats"
@@ -50,9 +51,12 @@ import {
   shiftCopy,
   printingLabel,
   statusCounts,
+  useCommunityDecks,
+  useDeck,
   useDeckDraft,
   useDeckExports,
   useMyDecks,
+  useSetDeckPublic,
   type Browse,
   type Deck,
   type DeckDraft,
@@ -62,6 +66,7 @@ import {
   type DraftLine,
 } from "@/core/decks"
 import { labels } from "@/core/labels"
+import { notify } from "@/core/notices"
 import { useSession } from "@/core/people"
 import mark from "@/images/borrower_mark.png"
 import { Badge } from "@/kits/keyframery/ui/badge"
@@ -384,9 +389,11 @@ function DeckCard({
   const max = draft.maxCopies(card, deckZone)
   const editTotal = Object.values(edit.copies).reduce((sum, n) => sum + n, 0)
   const single = STATUSES.find((s) => edit.copies[s.status] > 0)?.status ?? "available"
+  // Someone else's deck (draft.readOnly): the dialog only shows the card, larger.
+  const { readOnly } = draft
   const menu = (
     <DialogTrigger render={<Button size="icon-sm" aria-label={labels.deckCard(card.name, zone)} />}>
-      <PencilIcon aria-hidden="true" />
+      {readOnly ? <EyeIcon aria-hidden="true" /> : <PencilIcon aria-hidden="true" />}
     </DialogTrigger>
   )
   const picking = select && {
@@ -455,6 +462,7 @@ function DeckCard({
             }
           >
             <CardThumb src={edit.printing.imageUrl} size={360} landscape={isLandscape(card)} className="h-auto w-full" />
+            {!readOnly && (
             <div className={cn("flex min-w-0 flex-col gap-3", viewOnly && "justify-center")}>
               {/* Every copy here is one printing; picking another swaps the art beside it. */}
               {!viewOnly && versions.length > 1 && (
@@ -499,6 +507,7 @@ function DeckCard({
                 />
               )}
             </div>
+            )}
           </div>
           <DialogFooter>
             {/* Away from Done, so it isn't hit by mistake; the button's name says the whole. */}
@@ -522,7 +531,9 @@ function DeckCard({
                 <Button
                   variant="primary"
                   onClick={() =>
-                    viewOnly
+                    readOnly
+                      ? undefined
+                      : viewOnly
                       ? STATUSES.some(({ status }) => edit.copies[status] !== copies(status)) &&
                         void draft.saveCards([{ card, zone: deckZone, copies: edit.copies }])
                       : draft.setCard(card, deckZone, edit.printing, edit.copies)
@@ -1038,6 +1049,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
         </Button>
         {/* Picking happens in this line, beside Select (a second click ends it and lets the picks go), so the deck below
             keeps its height. */}
+        {!draft.readOnly && (
         <div className="flex items-center gap-1.5">
           <Button size="sm" variant={selecting ? "primary" : "default"} aria-pressed={selecting} onClick={() => toggleSelecting(!selecting)}>
             <ListChecksIcon aria-hidden="true" />
@@ -1067,6 +1079,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
             </div>
           )}
         </div>
+        )}
       </div>
       )}
         {/* Six statuses don't fit by name, so each filter is its icon and the deck's copies in that status; the name shows
@@ -1921,23 +1934,86 @@ export function DeckBuilderPage({ id }: { id: string }) {
   return <DeckBuilder key={deck._id} deck={deck} />
 }
 
-/** A saved deck across the whole window, to look over: the builder's deck pane with its filters and views, where
-    cards can change status (saved straight away) but not come or go. Mounted only while open. */
-function DeckViewer({ deck, title, open, onOpenChange }: { deck: Deck; title: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+/** The open deck is in the URL (?deck=<id>), so a reload keeps it open and its link can be shared. Opening adds a
+    history step, so Back closes it; closing takes that step back, or, opened from a link, just drops the deck. */
+function useOpenDeck() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pushed = useRef(false)
+  const withDeck = (id: string | null) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set("deck", id)
+    else next.delete("deck")
+    return `?${next}`
+  }
+  return {
+    id: params.get("deck"),
+    open: (id: string) => {
+      pushed.current = true
+      router.push(withDeck(id), { scroll: false })
+    },
+    close: () => {
+      if (pushed.current) router.back()
+      else router.replace(withDeck(null), { scroll: false })
+      pushed.current = false
+    },
+  }
+}
+
+/** The deck the URL names, across the whole window, to look over: the member's own (the builder's deck pane with its
+    filters and views, where cards can change status, saved straight away, but not come or go) or anyone's public one,
+    only to look at. */
+function DeckViewer({ deck: url }: { deck: ReturnType<typeof useOpenDeck> }) {
+  // The last deck asked for stays loaded after closing, so the sheet slides away with it still in it.
+  const [id, setId] = useState(url.id)
+  if (url.id && url.id !== id) setId(url.id)
+  const deck = useDeck(id)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <Tip label="View">
-        {/* A phone opens the viewer by tapping the row, which leaves the row's actions room. */}
-        <DialogTrigger render={<Button size="icon-sm" variant="primary" className="max-sm:hidden" aria-label={labels.viewDeck(title)} />}>
-          <EyeIcon aria-hidden="true" />
-        </DialogTrigger>
-      </Tip>
+    <Dialog open={url.id !== null && deck !== undefined} onOpenChange={(open) => !open && url.close()}>
       <DialogBackdrop />
-      <DialogContent data-sheet="full" className="flex flex-col">
-        <DialogClose variant="icon" />
-        <DeckView deck={deck} title={title} />
-      </DialogContent>
+      {deck ? (
+        <DialogContent data-sheet="full" className="flex flex-col">
+          <DialogClose variant="icon" />
+          {/* Keyed: another deck starts afresh. */}
+          <DeckView key={deck._id} deck={deck} title={deckTitle(deck.name, deckLines(deck))} />
+        </DialogContent>
+      ) : (
+        <DialogContent>
+          <DialogClose variant="icon" />
+          <DialogHeader>
+            <DialogTitle>{labels.deckNotShown}</DialogTitle>
+            <DialogDescription>Its owner may have made it private. Ask them for it again.</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      )}
     </Dialog>
+  )
+}
+
+/** The owner's switch between public (anyone with the link can view it, and it's in the community decks) and private.
+    Going public copies the link, ready to share. */
+function PublicToggle({ deck, title, compact }: { deck: Deck; title: string; compact?: boolean }) {
+  const setPublic = useSetDeckPublic()
+  const on = deck.public === true
+  return (
+    <Tip label={labels.publicDeckTip(on)}>
+      <Button
+        size={compact ? "icon-lg" : "sm"}
+        variant={on ? "primary" : "default"}
+        aria-pressed={on}
+        aria-label={labels.makeDeckPublic(title)}
+        onClick={async () => {
+          await setPublic(deck, !on)
+          if (on) return notify({ title: labels.deckPrivate(title) })
+          const link = `${location.origin}/decks?deck=${deck._id}`
+          const copied = await navigator.clipboard?.writeText(link).then(() => true, () => false)
+          notify({ title: labels.deckPublic(title), description: copied ? labels.deckLinkCopied : link })
+        }}
+      >
+        <GlobeIcon aria-hidden="true" />
+        {!compact && labels.publicDeck}
+      </Button>
+    </Tip>
   )
 }
 
@@ -1955,8 +2031,9 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
   )
   const actions = (
     <>
+      {deck.mine && <PublicToggle deck={deck} title={title} compact={!roomy} />}
       <ExportDialog title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
-      {roomy ? edit : <Tip label="Edit deck">{edit}</Tip>}
+      {deck.mine && (roomy ? edit : <Tip label="Edit deck">{edit}</Tip>)}
     </>
   )
   return (
@@ -1978,11 +2055,15 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3">
             <DeckTabList />
             <TableToggle pane={pane} />
-            {tab === "cards" && (
-              // A phone has no room for it beside the cards; screen readers still get it.
-              <DialogDescription className="max-sm:sr-only">
-                Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.
-              </DialogDescription>
+            {/* A phone has no room for it beside the cards; screen readers still get it. */}
+            {!deck.mine ? (
+              <DialogDescription className="max-sm:sr-only">{labels.deckBy(deck.owner)}</DialogDescription>
+            ) : (
+              tab === "cards" && (
+                <DialogDescription className="max-sm:sr-only">
+                  Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.
+                </DialogDescription>
+              )
             )}
             {!roomy && <div className="ml-auto flex shrink-0 gap-2">{actions}</div>}
           </div>
@@ -2128,9 +2209,9 @@ function DeleteDeckDialog({ title, onDelete }: { title: string; onDelete: () => 
 }
 
 /** One saved deck. A click anywhere on the row opens the viewer, except on the row's own buttons and links or inside
-    a dialog (React events bubble out of portals). */
-function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
-  const [open, setOpen] = useState(false)
+    a dialog (React events bubble out of portals). Without `onDelete` it's someone's public deck in the community list:
+    its owner instead of where its cards are, and only viewing and exporting. */
+function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; onDelete?: () => void }) {
   const lines = deckLines(deck)
   const title = deckTitle(deck.name, lines)
   const legend = lines.find((l) => l.zone === "legend")?.card
@@ -2142,7 +2223,7 @@ function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
       data-clickable=""
       onClick={(event) => {
         const target = event.target as Element
-        if (event.currentTarget.contains(target) && !target.closest("button, a, input")) setOpen(true)
+        if (event.currentTarget.contains(target) && !target.closest("button, a, input")) onOpen()
       }}
     >
       <TableCell data-col="main">
@@ -2157,6 +2238,7 @@ function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
               {title}
             </ItemTitle>
             <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {!onDelete && `${deck.owner} · `}
               {total} / 40 cards · {formatDate(deck.updatedAt)}
               {/* Saved unfinished or illegal: it says so, and why on hover. */}
               {problems.length > 0 && (
@@ -2171,6 +2253,7 @@ function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
       <TableCell data-label="Colours">
         <Domains domains={legend?.domains} />
       </TableCell>
+      {onDelete && (
       <TableCell data-label="Not in hand">
         <span className="flex flex-wrap gap-1">
           {away.size === 0 ? (
@@ -2191,72 +2274,108 @@ function DeckRow({ deck, onDelete }: { deck: Deck; onDelete: () => void }) {
           )}
         </span>
       </TableCell>
+      )}
       <TableCell data-col="end">
         <span className="flex gap-1">
-          <DeckViewer deck={deck} title={title} open={open} onOpenChange={setOpen} />
-          <Tip label="Edit">
-            <Button size="icon-sm" aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
-              <PencilIcon aria-hidden="true" />
+          {/* A phone opens the viewer by tapping the row, which leaves the row's actions room. */}
+          <Tip label="View">
+            <Button size="icon-sm" variant="primary" className="max-sm:hidden" aria-label={labels.viewDeck(title)} onClick={onOpen}>
+              <EyeIcon aria-hidden="true" />
             </Button>
           </Tip>
+          {onDelete && (
+            <Tip label="Edit">
+              <Button size="icon-sm" aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
+                <PencilIcon aria-hidden="true" />
+              </Button>
+            </Tip>
+          )}
           <ExportDialog title={title} lines={lines} compact="icon-sm" />
-          <DeleteDeckDialog title={title} onDelete={onDelete} />
+          {onDelete && <DeleteDeckDialog title={title} onDelete={onDelete} />}
         </span>
       </TableCell>
     </TableRow>
   )
 }
 
-function MyDecks() {
-  const { loading, decks, remove } = useMyDecks()
+/** A list of decks, each opening in the viewer. `onDelete`: the member's own, with where their cards are and editing. */
+function DeckList({ label, decks, onOpen, onDelete }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; onDelete?: (deck: Deck) => void }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{labels.myDecks}</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {/* data-labels="sr": on a phone the colours and tags speak for themselves, so their column names go to screen
-            readers only and the row's actions fit beside them, two lines in all (globals.css). */}
-        {decks.length === 0 ? (
-          <EmptyNote>{loading ? "Loading…" : "No decks yet. Build one, or import a list."}</EmptyNote>
-        ) : (
-          <Table aria-label={labels.myDecks} data-flow="" data-labels="sr">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Deck</TableHead>
-                <TableHead>Colours</TableHead>
-                <TableHead>Not in hand</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {decks.map((deck) => (
-                <DeckRow key={deck._id} deck={deck} onDelete={() => remove(deck)} />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+    // data-labels="sr": on a phone the colours and tags speak for themselves, so their column names go to screen readers
+    // only and the row's actions fit beside them, two lines in all (globals.css).
+    <Table aria-label={label} data-flow="" data-labels="sr">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Deck</TableHead>
+          <TableHead>Colours</TableHead>
+          {onDelete && <TableHead>Not in hand</TableHead>}
+          <TableHead>Actions</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {decks.map((deck) => (
+          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} onDelete={onDelete && (() => onDelete(deck))} />
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 
+function MyDecks({ onOpen }: { onOpen: (deck: Deck) => void }) {
+  const session = useSession()
+  const { loading, decks, remove } = useMyDecks()
+  if (!session.loading && !session.signedIn) return <SignedOut />
+  if (decks.length === 0) return <EmptyNote>{loading || session.loading ? "Loading…" : "No decks yet. Build one, or import a list."}</EmptyNote>
+  return <DeckList label={labels.myDecks} decks={decks} onOpen={onOpen} onDelete={remove} />
+}
+
+function CommunityDecks({ onOpen }: { onOpen: (deck: Deck) => void }) {
+  const { loading, decks } = useCommunityDecks()
+  if (decks.length === 0) return <EmptyNote>{loading ? "Loading…" : "No public decks yet. Make one of yours public from its viewer."}</EmptyNote>
+  return <DeckList label={labels.communityDecks} decks={decks} onOpen={onOpen} />
+}
+
+/** /decks: the member's decks and the community's public ones, a tab each (?tab=community), and the deck the URL
+    names (?deck=<id>) open over them. A visitor who isn't signed in starts on the community's. */
 export function DecksPage() {
   const session = useSession()
-  if (session.loading) return <EmptyState title="Loading…" />
-  if (!session.signedIn) return <SignedOut />
+  const params = useSearchParams()
+  const router = useRouter()
+  const deck = useOpenDeck()
+  const tab = params.get("tab") ?? (session.loading || session.signedIn ? "mine" : "community")
+  const open = (d: Deck) => deck.open(d._id)
   return (
     <>
       <PageHeader
         title="Decks"
         actions={
-          <Button variant="primary" render={<Link href="/decks/new" />}>
-            <PlusIcon aria-hidden="true" />
-            {labels.newDeck}
-          </Button>
+          session.signedIn && (
+            <Button variant="primary" render={<Link href="/decks/new" />}>
+              <PlusIcon aria-hidden="true" />
+              {labels.newDeck}
+            </Button>
+          )
         }
       />
-      <MyDecks />
+      <Tabs value={tab} onValueChange={(v) => router.replace(`?tab=${v}`, { scroll: false })}>
+        <Card>
+          <CardHeader>
+            <TabsList aria-label={labels.whoseDecks}>
+              <TabsTab value="mine">{labels.myDecks}</TabsTab>
+              <TabsTab value="community">{labels.communityDecks}</TabsTab>
+            </TabsList>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <TabsPanel value="mine">
+              <MyDecks onOpen={open} />
+            </TabsPanel>
+            <TabsPanel value="community">
+              <CommunityDecks onOpen={open} />
+            </TabsPanel>
+          </CardContent>
+        </Card>
+      </Tabs>
+      <DeckViewer deck={deck} />
     </>
   )
 }

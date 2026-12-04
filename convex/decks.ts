@@ -7,6 +7,16 @@ import { myRows, syncDecks } from "./lib/collection"
 import { baseName, collectionTopUps, statusShifts, type DeckStatus } from "./lib/decks"
 import { deckCard } from "./schema"
 
+/** A deck as the client shows it: its cards, its owner's name, and whether it's the viewer's own. */
+async function present(ctx: QueryCtx, deck: Doc<"decks">, viewerId?: Id<"users">) {
+  return {
+    ...deck,
+    cards: await Promise.all(deck.cards.map(async (line) => ({ ...line, card: await ctx.db.get(line.cardId) }))),
+    owner: (await ctx.db.get(deck.ownerId))?.name ?? "",
+    mine: deck.ownerId === viewerId,
+  }
+}
+
 /** The signed-in member's decks with their cards, newest change first; empty when signed out. */
 export const mine = query({
   handler: async (ctx) => {
@@ -16,13 +26,47 @@ export const mine = query({
       .query("decks")
       .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
       .collect()
-    const withCards = await Promise.all(
-      decks.map(async (deck) => ({
-        ...deck,
-        cards: await Promise.all(deck.cards.map(async (line) => ({ ...line, card: await ctx.db.get(line.cardId) }))),
-      }))
-    )
-    return withCards.sort((a, b) => b.updatedAt - a.updatedAt)
+    const shown = await Promise.all(decks.map((deck) => present(ctx, deck, user._id)))
+    return shown.sort((a, b) => b.updatedAt - a.updatedAt)
+  },
+})
+
+/** One deck to look at, by the id in a link: the member's own, or anyone's that's public. Null for anything else (a
+    private deck, one deleted, an id that isn't a deck's), so a link to a deck made private again shows nothing. */
+export const get = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const deckId = ctx.db.normalizeId("decks", id)
+    const deck = deckId && (await ctx.db.get(deckId))
+    if (!deck) return null
+    const user = await currentUser(ctx)
+    if (!deck.public && deck.ownerId !== user?._id) return null
+    return present(ctx, deck, user?._id)
+  },
+})
+
+/** Every member's public decks, newest change first, for anyone, signed in or not. */
+export const community = query({
+  handler: async (ctx) => {
+    const user = await currentUser(ctx)
+    // shortcut: the newest 100 and no paging; page it once the community has more public decks than that.
+    const decks = await ctx.db
+      .query("decks")
+      .withIndex("by_public", (q) => q.eq("public", true))
+      .order("desc")
+      .take(100)
+    return Promise.all(decks.map((deck) => present(ctx, deck, user?._id)))
+  },
+})
+
+/** Makes one of the member's decks public, or private again. */
+export const setPublic = mutation({
+  args: { id: v.id("decks"), public: v.boolean() },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx)
+    const deck = await ctx.db.get(args.id)
+    if (!deck || deck.ownerId !== user._id) throw new Error("Unknown deck")
+    await ctx.db.patch(args.id, { public: args.public })
   },
 })
 

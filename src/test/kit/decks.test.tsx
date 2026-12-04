@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createElement } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -9,7 +9,31 @@ import { kitCases } from "./kits"
 
 vi.mock("convex/react", async () => (await import("@/test/convex-mock")).convexReactMock())
 const push = vi.fn()
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }))
+/** The URL's query, as the router changes it: push and back move through its history, replace swaps the last. */
+const nav = vi.hoisted(() => {
+  const history = [""]
+  const listeners = new Set<() => void>()
+  let params = new URLSearchParams()
+  const show = () => {
+    params = new URLSearchParams(history[history.length - 1].split("?")[1] ?? "")
+    for (const listener of listeners) listener()
+  }
+  return {
+    params: () => params,
+    subscribe: (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener)),
+    push: (to: string) => (history.push(to), show()),
+    replace: (to: string) => ((history[history.length - 1] = to), show()),
+    back: () => (history.length > 1 && history.pop(), show()),
+    reset: (to = "") => (history.splice(0, history.length, to), show()),
+  }
+})
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react")
+  return {
+    useRouter: () => ({ push: (to: string) => (push(to), nav.push(to)), replace: nav.replace, back: nav.back }),
+    useSearchParams: () => useSyncExternalStore(nav.subscribe, nav.params),
+  }
+})
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => createElement("a", { href, ...props }) }))
 
 const legend = { ...catalogue[0], _id: "c9", name: "Riven, The Exile", type: "Legend", domains: ["Calm", "Chaos"], tags: ["Riven"] }
@@ -48,6 +72,7 @@ const collection = (copies: number, some: Record<string, [number, number]> = {})
 beforeEach(() => {
   for (const fn of Object.values(mutations)) fn.mockClear()
   push.mockClear()
+  nav.reset()
   session.me = members[0]
   queries["catalog:list"] = deckCatalogue
   // Enough of everything that every copy starts available; tests about the collection set their own.
@@ -56,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   queries["catalog:list"] = catalogue
   queries["decks:mine"] = []
+  queries["decks:community"] = []
   queries["pool:mine"] = []
 })
 
@@ -445,6 +471,59 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(within(types).getByRole("row", { name: /Units/ }).textContent).toContain("100%")
     await user.click(screen.getByRole("tab", { name: "Deck" }))
     expect(screen.getByRole("button", { name: labels.groupByType }).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  test("the open deck is in the URL: a reload keeps it open, and closing takes it out", async () => {
+    queries["decks:mine"] = [{ _id: "d1", ownerId: "u1", owner: "Alice", name: "Exile", updatedAt: 1, cards: [{ cardId: "c9", quantity: 1, zone: "legend", status: "available", card: legend }] }]
+    const user = userEvent.setup()
+    // Opened from its row: the deck goes in the URL, and closing takes the step back.
+    const { unmount } = render(<DecksPage />)
+    await user.click(screen.getByRole("button", { name: labels.viewDeck("Exile") }))
+    expect(nav.params().get("deck")).toBe("d1")
+    unmount()
+    // A reload (or the link) opens it straight away.
+    render(<DecksPage />)
+    expect(screen.getByRole("dialog", { name: "Exile" })).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "Close" }))
+    expect(nav.params().get("deck")).toBeNull()
+    // A link to a deck that's private (or gone) says so.
+    act(() => nav.reset("?deck=d9"))
+    expect(screen.getByRole("dialog", { name: labels.deckNotShown })).toBeTruthy()
+  })
+
+  test("a deck goes public from its viewer; the community's decks are only to look at", async () => {
+    queries["decks:mine"] = [{ _id: "d1", ownerId: "u1", owner: "Alice", name: "Exile", updatedAt: 1, cards: [{ cardId: "c9", quantity: 1, zone: "legend", status: "available", card: legend }] }]
+    queries["decks:community"] = [
+      {
+        _id: "d2", ownerId: "u2", owner: "Bob", mine: false, public: true, name: "Bob's Riven", updatedAt: 2,
+        cards: [
+          { cardId: "c9", quantity: 1, zone: "legend", status: "available", card: legend },
+          { cardId: "c6", quantity: 2, zone: "main", status: "posted", card: unit },
+        ],
+      },
+    ]
+    const user = userEvent.setup()
+    nav.reset("?deck=d1")
+    render(<DecksPage />)
+    await user.click(within(screen.getByRole("dialog", { name: "Exile" })).getByRole("button", { name: labels.makeDeckPublic("Exile") }))
+    expect(mutations["decks:setPublic"]).toHaveBeenCalledWith({ id: "d1", public: true })
+    await user.click(screen.getByRole("button", { name: "Close" }))
+
+    await user.click(screen.getByRole("tab", { name: labels.communityDecks }))
+    const table = screen.getByRole("table", { name: labels.communityDecks })
+    expect(table.textContent).toContain("Bob")
+    await user.click(within(table).getByRole("button", { name: labels.viewDeck("Bob's Riven") }))
+    const viewer = screen.getByRole("dialog", { name: "Bob's Riven" })
+    // No editing, no going public, no picking cards; Export stays, to build one's own from it.
+    for (const name of [labels.editDeck("Bob's Riven"), labels.makeDeckPublic("Bob's Riven"), labels.selectCards])
+      expect(within(viewer).queryByRole("button", { name })).toBeNull()
+    expect(within(viewer).getByRole("button", { name: labels.exportDeck("Bob's Riven") })).toBeTruthy()
+    // A card opens larger, with no statuses to change, and Done saves nothing.
+    await user.click(within(viewer).getByRole("button", { name: labels.deckCard("Calm Unit", "main deck") }))
+    const card = screen.getByRole("dialog", { name: "Calm Unit" })
+    expect(within(card).queryByRole("group", { name: labels.cardStatuses("Calm Unit") })).toBeNull()
+    await user.click(within(card).getByRole("button", { name: "Done" }))
+    expect(mutations["decks:save"]).not.toHaveBeenCalled()
   })
 
   test("on the table, the viewer lays the deck out in zones and the hand on the mat", async () => {

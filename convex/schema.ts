@@ -64,5 +64,9 @@ export default defineSchema({
     name: v.string(),
     cards: v.array(deckCard),
     updatedAt: v.number(),
-  }).index("by_owner", ["ownerId"]),
+    /** Anyone can view it, from its link or in the community decks; only its owner changes it. Private when absent. */
+    public: v.optional(v.boolean()),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_public", ["public", "updatedAt"]),
 })
