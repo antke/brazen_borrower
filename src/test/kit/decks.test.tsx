@@ -505,8 +505,13 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     const user = userEvent.setup()
     nav.reset("?deck=d1")
     render(<DecksPage />)
-    await user.click(within(screen.getByRole("dialog", { name: "Exile" })).getByRole("button", { name: labels.makeDeckPublic("Exile") }))
+    // From its Share dialog, beside the exports; a private deck has no link to copy yet.
+    await user.click(within(screen.getByRole("dialog", { name: "Exile" })).getByRole("button", { name: labels.exportDeck("Exile") }))
+    const share = screen.getAllByRole("dialog", { name: "Exile" }).at(-1)!
+    expect(within(share).queryByRole("button", { name: labels.copyLink })).toBeNull()
+    await user.click(within(share).getByRole("button", { name: labels.makePublic }))
     expect(mutations["decks:setPublic"]).toHaveBeenCalledWith({ id: "d1", public: true })
+    await user.keyboard("{Escape}")
     await user.click(screen.getByRole("button", { name: "Close" }))
 
     await user.click(screen.getByRole("tab", { name: labels.communityDecks }))
@@ -515,9 +520,13 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     await user.click(within(table).getByRole("button", { name: labels.viewDeck("Bob's Riven") }))
     const viewer = screen.getByRole("dialog", { name: "Bob's Riven" })
     // No editing, no going public, no picking cards; Export stays, to build one's own from it.
-    for (const name of [labels.editDeck("Bob's Riven"), labels.makeDeckPublic("Bob's Riven"), labels.selectCards])
-      expect(within(viewer).queryByRole("button", { name })).toBeNull()
-    expect(within(viewer).getByRole("button", { name: labels.exportDeck("Bob's Riven") })).toBeTruthy()
+    for (const name of [labels.editDeck("Bob's Riven"), labels.selectCards]) expect(within(viewer).queryByRole("button", { name })).toBeNull()
+    await user.click(within(viewer).getByRole("button", { name: labels.exportDeck("Bob's Riven") }))
+    const theirs = screen.getAllByRole("dialog", { name: "Bob's Riven" }).at(-1)!
+    expect(within(theirs).getByRole("button", { name: labels.copyLink })).toBeTruthy()
+    expect(within(theirs).queryByRole("button", { name: labels.makePublic })).toBeNull()
+    expect(within(theirs).queryByRole("button", { name: labels.makePrivate })).toBeNull()
+    await user.keyboard("{Escape}")
     // A card opens larger, with no statuses to change, and Done saves nothing.
     await user.click(within(viewer).getByRole("button", { name: labels.deckCard("Calm Unit", "main deck") }))
     const card = screen.getByRole("dialog", { name: "Calm Unit" })

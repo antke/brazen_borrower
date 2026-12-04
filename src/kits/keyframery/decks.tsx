@@ -8,6 +8,7 @@ import {
   ClipboardPasteIcon,
   EyeIcon,
   GlobeIcon,
+  LinkIcon,
   ClockIcon,
   InfoIcon,
   LayoutGridIcon,
@@ -66,7 +67,6 @@ import {
   type DraftLine,
 } from "@/core/decks"
 import { labels } from "@/core/labels"
-import { notify } from "@/core/notices"
 import { useSession } from "@/core/people"
 import mark from "@/images/borrower_mark.png"
 import { Badge } from "@/kits/keyframery/ui/badge"
@@ -852,7 +852,8 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
     )
   }
   // `tracks`: the viewer's fitted rows and columns (FitDeck), in place of the usual grid.
-  // `landscape`: battlefields, which the viewer shows a column of, each as wide as the deck (two or more abreast from sm).
+  // `landscape`: battlefields, which the viewer shows three abreast on a phone (a deck's three in one row), and from sm as
+  // many of at least 16rem as fit.
   const list = (groups: DraftLine[][], label: string, tracks?: React.CSSProperties, landscape?: boolean) => (
     <ul
       key={label}
@@ -867,7 +868,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
               ? "grid gap-2 sm:grid-cols-2"
               : "grid grid-cols-2 gap-2"
             : landscape && viewOnly
-              ? "grid gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              ? "grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
               : "grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
       }
     >
@@ -1990,33 +1991,6 @@ function DeckViewer({ deck: url }: { deck: ReturnType<typeof useOpenDeck> }) {
   )
 }
 
-/** The owner's switch between public (anyone with the link can view it, and it's in the community decks) and private.
-    Going public copies the link, ready to share. */
-function PublicToggle({ deck, title, compact }: { deck: Deck; title: string; compact?: boolean }) {
-  const setPublic = useSetDeckPublic()
-  const on = deck.public === true
-  return (
-    <Tip label={labels.publicDeckTip(on)}>
-      <Button
-        size={compact ? "icon-lg" : "sm"}
-        variant={on ? "primary" : "default"}
-        aria-pressed={on}
-        aria-label={labels.makeDeckPublic(title)}
-        onClick={async () => {
-          await setPublic(deck, !on)
-          if (on) return notify({ title: labels.deckPrivate(title) })
-          const link = `${location.origin}/decks?deck=${deck._id}`
-          const copied = await navigator.clipboard?.writeText(link).then(() => true, () => false)
-          notify({ title: labels.deckPublic(title), description: copied ? labels.deckLinkCopied : link })
-        }}
-      >
-        <GlobeIcon aria-hidden="true" />
-        {!compact && labels.publicDeck}
-      </Button>
-    </Tip>
-  )
-}
-
 function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const draft = useDeckDraft(deck)
   const pane = useDeckPaneView()
@@ -2031,8 +2005,7 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
   )
   const actions = (
     <>
-      {deck.mine && <PublicToggle deck={deck} title={title} compact={!roomy} />}
-      <ExportDialog title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
+      <ExportDialog deck={deck} title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
       {deck.mine && (roomy ? edit : <Tip label="Edit deck">{edit}</Tip>)}
     </>
   )
@@ -2091,28 +2064,68 @@ const EXPORTS = [
 ] as const
 
 /** `compact` (the decks list, the viewer on a phone): the key is just its icon at that size, named by a tooltip. */
-function ExportDialog({ title, lines, compact }: { title: string; lines: DraftLine[]; compact?: "icon-sm" | "icon-lg" }) {
+function ExportDialog({ deck, title, lines, compact }: { deck: Deck; title: string; lines: DraftLine[]; compact?: "icon-sm" | "icon-lg" }) {
   // A new key each opening starts the dialog afresh: the deck list, nothing copied yet.
   const [opened, setOpened] = useState(0)
   const trigger = (
     <DialogTrigger render={<Button size={compact ?? "sm"} aria-label={labels.exportDeck(title)} />}>
       <ShareIcon aria-hidden="true" />
-      {!compact && "Export"}
+      {!compact && "Share"}
     </DialogTrigger>
   )
   return (
     <Dialog onOpenChange={(open: boolean) => open && setOpened((n) => n + 1)}>
-      {compact ? <Tip label="Export">{trigger}</Tip> : trigger}
+      {compact ? <Tip label="Share">{trigger}</Tip> : trigger}
       <DialogBackdrop />
       <DialogContent className="flex flex-col [--dialog-width:32rem]">
         <DialogClose variant="icon" />
-        <ExportFormats key={opened} title={title} lines={lines} />
+        <ExportFormats key={opened} title={title} lines={lines}>
+          <DeckLink deck={deck} />
+        </ExportFormats>
       </DialogContent>
     </Dialog>
   )
 }
 
-function ExportFormats({ title, lines }: { title: string; lines: DraftLine[] }) {
+/** The deck's link: its owner makes the deck public (anyone with the link can view it, and it's in the community decks)
+    or private again, and a public deck's link copies from here. */
+function DeckLink({ deck }: { deck: Deck }) {
+  const setPublic = useSetDeckPublic()
+  const [copied, setCopied] = useState(false)
+  const on = deck.public === true
+  const copy = () =>
+    navigator.clipboard.writeText(`${location.origin}/decks?deck=${deck._id}`).then(
+      () => setCopied(true),
+      () => setCopied(false)
+    )
+  return (
+    <Item variant="muted" size="sm">
+      <ItemMedia variant="icon">
+        <GlobeIcon aria-hidden="true" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{on ? labels.publicDeck : labels.privateDeck}</ItemTitle>
+        <ItemDescription>{labels.publicDeckAbout(on)}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {deck.mine && (
+          <Button size="sm" onClick={() => (setCopied(false), void setPublic(deck, !on))}>
+            {on ? labels.makePrivate : labels.makePublic}
+          </Button>
+        )}
+        {on && (
+          <Button size="sm" variant="primary" onClick={copy}>
+            {copied ? <CheckIcon aria-hidden="true" /> : <LinkIcon aria-hidden="true" />}
+            {copied ? "Copied" : labels.copyLink}
+          </Button>
+        )}
+      </ItemActions>
+    </Item>
+  )
+}
+
+/** The deck's exports, a tab each; `children` (its link) sit between the title and the tabs. */
+function ExportFormats({ title, lines, children }: { title: string; lines: DraftLine[]; children?: React.ReactNode }) {
   const [format, setFormat] = useState<(typeof EXPORTS)[number]["value"]>("text")
   const [copied, setCopied] = useState(false)
   const [buyStatus, setBuyStatus] = useState<DeckStatus | "">("")
@@ -2124,6 +2137,7 @@ function ExportFormats({ title, lines }: { title: string; lines: DraftLine[] }) 
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{EXPORTS.find((e) => e.value === format)?.about}</DialogDescription>
       </DialogHeader>
+      {children}
       <Tabs
         value={format}
         onValueChange={(v) => {
@@ -2290,7 +2304,7 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
               </Button>
             </Tip>
           )}
-          <ExportDialog title={title} lines={lines} compact="icon-sm" />
+          <ExportDialog deck={deck} title={title} lines={lines} compact="icon-sm" />
           {onDelete && <DeleteDeckDialog title={title} onDelete={onDelete} />}
         </span>
       </TableCell>
