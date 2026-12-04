@@ -15,6 +15,7 @@ import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_cards from "../lib/cards.js";
 import type * as lib_clerk from "../lib/clerk.js";
+import type * as lib_collection from "../lib/collection.js";
 import type * as lib_decks from "../lib/decks.js";
 import type * as lib_parties from "../lib/parties.js";
 import type * as loans from "../loans.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/cards": typeof lib_cards;
   "lib/clerk": typeof lib_clerk;
+  "lib/collection": typeof lib_collection;
   "lib/decks": typeof lib_decks;
   "lib/parties": typeof lib_parties;
   loans: typeof loans;

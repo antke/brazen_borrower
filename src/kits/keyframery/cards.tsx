@@ -79,14 +79,23 @@ export function CardArt({
   src,
   size,
   preview = PREVIEW,
+  zoom = true,
   landscape,
   className,
+  children,
 }: {
   src: string
-  size: number
+  /** The thumbnail's width; unused when `children` stand in for the thumbnail. */
+  size?: number
+  /** The preview's width. The art downloads at it too, so art of one preview size is one download, cached once. */
   preview?: number
+  /** False: no preview on hover, for art shown about as large as one (a sample hand), where it'd only cover its
+      neighbours. The art still downloads at the preview's width, the same image the deck's cards use. */
+  zoom?: boolean
   landscape?: boolean
   className?: string
+  /** Shown in place of the thumbnail, like a card's name in a list: resting on it lifts the card all the same. */
+  children?: ReactNode
 }) {
   // Both images ask for the preview's width, so the thumbnail's download is the preview's too.
   const sizes = `${preview}px`
@@ -94,17 +103,25 @@ export function CardArt({
   // The preview opens in the browser's top layer, above every panel, dialog and scrolling list, whatever their stacking.
   const lift = (open: boolean) => lifted.current?.togglePopover?.(open)
   return (
-    <span data-slot="card-art" data-landscape={landscape ? "" : undefined} onPointerEnter={() => lift(true)} onPointerLeave={() => lift(false)}>
-      <Image src={src} alt="" width={size} height={artHeight(size, landscape)} sizes={sizes} className={className} />
-      <span ref={lifted} data-slot="card-art-preview" popover="manual" aria-hidden>
-        <Image src={src} alt="" width={preview} height={artHeight(preview, landscape)} sizes={sizes} />
-      </span>
+    <span
+      data-slot="card-art"
+      data-landscape={landscape ? "" : undefined}
+      data-preview={zoom ? undefined : "none"}
+      onPointerEnter={zoom ? () => lift(true) : undefined}
+      onPointerLeave={zoom ? () => lift(false) : undefined}
+    >
+      {children ?? <Image src={src} alt="" width={size} height={artHeight(size ?? preview, landscape)} sizes={sizes} className={className} />}
+      {zoom && (
+        <span ref={lifted} data-slot="card-art-preview" popover="manual" aria-hidden>
+          <Image src={src} alt="" width={preview} height={artHeight(preview, landscape)} sizes={sizes} />
+        </span>
+      )}
     </span>
   )
 }
 
 /** The bigger preview for the deck builder's tiles and stamps, whose art is already larger than a table's. */
-const LARGE_PREVIEW = 320
+export const LARGE_PREVIEW = 320
 
 /** A card as it sits in a list or table cell: art, then name over its printing. */
 export function CardCell({ card, artSize = 32, children }: { card: Card; artSize?: number; children?: ReactNode }) {
@@ -310,6 +327,7 @@ export function CardStamp({
   tags = [],
   action,
   checked,
+  large,
   ...props
 }: {
   card: Card
@@ -319,12 +337,15 @@ export function CardStamp({
   action?: ReactNode
   /** Picked while selecting several cards: a check in the top left corner. */
   checked?: boolean
+  /** A stamp shown large (a sample hand): no hover preview, which would only cover its neighbours. Its art is the
+      same download as every other stamp's. */
+  large?: boolean
 } & ComponentProps<typeof Item>) {
   const bump = useBump<HTMLDivElement>(count)
   return (
     <div ref={bump} data-stamp-frame="">
       <Item render={<button type="button" />} data-card-stamp="" title={card.name} className="w-full min-w-0" {...props}>
-        <CardArt src={card.imageUrl} size={112} preview={LARGE_PREVIEW} landscape={isLandscape(card)} className="h-auto w-full" />
+        <CardArt src={card.imageUrl} size={112} preview={LARGE_PREVIEW} zoom={!large} landscape={isLandscape(card)} className="h-auto w-full" />
         {checked && <CheckMark />}
         {count !== undefined && <Badge data-stamp-count="" data-count="">{count + "x"}</Badge>}
         {tags.length > 0 && <span data-stamp-tags="">{tagBadges(tags)}</span>}

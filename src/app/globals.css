@@ -63,6 +63,11 @@
   /* The live region ("Out now"): lifted a step off the page. */
   --live: oklch(0.955 0.004 285);
   --live-border: oklch(0.89 0.005 285);
+  /* Deck stats: card types (Unit leads in the theme's indigo) and the power curve. */
+  --chart-unit: oklch(0.62 0.13 278);
+  --chart-spell: oklch(0.68 0.11 195);
+  --chart-gear: oklch(0.76 0.12 75);
+  --chart-power: oklch(0.6 0.1 300);
 }
 
 .dark {
@@ -87,6 +92,10 @@
   --ring: oklch(0.78 0.1 278);
   --live: oklch(0.245 0.006 285);
   --live-border: oklch(0.33 0.006 285);
+  --chart-unit: oklch(0.72 0.12 278);
+  --chart-spell: oklch(0.74 0.1 195);
+  --chart-gear: oklch(0.8 0.11 75);
+  --chart-power: oklch(0.7 0.1 300);
 }
 
 @layer base {
@@ -240,6 +249,19 @@ main > [data-slot="card"][data-tone="quiet"] {
     margin-right: 0.375rem;
     color: var(--table-muted, var(--muted-foreground));
   }
+  /* A table whose values read without their column names (icons, coloured tags) keeps the names for screen readers only,
+     so the labelled line has room for the row's action at its end. */
+  [data-slot="table"][data-labels="sr"] [data-slot="table-cell"][data-label]::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-slot="table"][data-labels="sr"] > [data-slot="table-body"] > [data-slot="table-row"] {
+    row-gap: 0.5rem;
+  }
   /* A value that needs no label, like the owner's name, stands out in bold instead. */
   [data-slot="table-body"] [data-slot="table-cell"][data-strong] {
     font-weight: 600;
@@ -369,11 +391,10 @@ main > [data-slot="card"][data-tone="quiet"] {
    in the deck sit in the bottom right corner ("3x"); a stamp's status sits along the top. */
 [data-card-stamp] {
   --item-padding: 0px;
+  /* How far the check, count and status tags sit in from the card's edges: clear of the art's rounded corners. */
+  --stamp-inset: 6px;
   position: relative;
   border-radius: 5px;
-}
-[data-card-stamp] > [data-slot="card-art"] {
-  border-radius: inherit;
 }
 [data-tile-art] {
   position: relative;
@@ -388,7 +409,29 @@ main > [data-slot="card"][data-tone="quiet"] {
   position-area: left center;
   transform-origin: right center;
 }
-:is([data-tile-art], [data-card-stamp]) > [data-slot="card-art"] {
+/* A card named in the draw odds lifts at the deck's size, always to the left (over the hand), never over the list. */
+[data-odds-name] {
+  --card-preview: 320px;
+}
+/* A row that lifts its card from anywhere on it: the name's art slot reaches over the whole row with a clear layer, so
+   resting on a figure counts as resting on the name. The lift stays anchored to the name. */
+[data-row-preview] tr {
+  position: relative;
+}
+[data-row-preview] [data-odds-name] [data-slot="card-art"] {
+  position: static;
+}
+[data-row-preview] [data-odds-name] [data-slot="card-art"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+[data-odds-name] [data-slot="card-art-preview"] {
+  position-area: left center;
+  position-try-fallbacks: flip-block;
+  transform-origin: right center;
+}
+:is([data-tile-art], [data-card-stamp], [data-turn-art]) > [data-slot="card-art"] {
   width: 100%;
 }
 /* Builder art sits in a card-shaped slot, so a battlefield (landscape, so shorter) is centred in the space a card
@@ -411,8 +454,8 @@ main > [data-slot="card"][data-tone="quiet"] {
 }
 [data-stamp-count] {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
+  right: var(--stamp-inset, 4px);
+  bottom: var(--stamp-inset, 4px);
 }
 /* A deck-builder card reacts when its copies change (cards.tsx useBump): it dips and dims as a copy goes out, lifts and
    brightens as one comes in, and its count swells, so the change reads without watching the number. */
@@ -481,7 +524,79 @@ main > [data-slot="card"][data-tone="quiet"] {
   height: 0.75rem;
   stroke-width: 3;
 }
-:is([data-card-stamp], [data-card-line])[aria-pressed="true"] {
+/* On a stamp, the check sits top centre: between the energy cost (top left) and the power or might (top right), over
+   art only, and clear of a stamp's own corners (its edit key, count and status tags). */
+[data-card-stamp] > [data-card-check] {
+  top: var(--stamp-inset);
+  left: 50%;
+  translate: -50% 0;
+}
+/* A sample hand's cards are large, so the check is too; a card picked to mulligan rises out of the hand, as one pulled
+   from a hand would. */
+/* More specific than the viewer's inset below, which it overrides. */
+[data-sample-hand] [data-stamp-frame] > [data-card-stamp] {
+  --stamp-inset: 10px;
+}
+[data-sample-hand] [data-card-check] {
+  --badge-height: 1.75rem;
+}
+[data-sample-hand] [data-card-check] svg {
+  width: 1rem;
+  height: 1rem;
+}
+[data-sample-hand] [data-card-stamp][aria-pressed="true"] {
+  translate: 0 -0.75rem;
+}
+/* A card arriving in the hand (each slot is keyed by its card, so only a new card mounts) slides down into its slot as
+   it fades in: on a mulligan just the replacements, on a new hand all four, dealt a beat apart. On the li, so the
+   stamp's own pick lift and sink stay separate. */
+[data-sample-hand] > li,
+[data-turn-one] > li {
+  animation: kf-card-drawn calc(420ms * var(--kf-speed, 1)) var(--ease-spring) backwards;
+}
+[data-sample-hand] > li:nth-child(2) {
+  animation-delay: calc(50ms * var(--kf-speed, 1));
+}
+[data-sample-hand] > li:nth-child(3) {
+  animation-delay: calc(100ms * var(--kf-speed, 1));
+}
+[data-sample-hand] > li:nth-child(4) {
+  animation-delay: calc(150ms * var(--kf-speed, 1));
+}
+@keyframes kf-card-drawn {
+  from {
+    opacity: 0;
+    translate: 0 -1rem;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sample-hand] > li,
+  [data-turn-one] > li {
+    animation: none;
+  }
+}
+/* Picking a stamp sinks it a little, the kit's own press (0.985) carried further and held, so a pick shows in its
+   size and not only its colour. Shrinking, never growing: stamps sit edge to edge and a grown one would cover its
+   neighbours. On the spring it overshoots and settles, both ways. The kit's reduced-motion rule (transition-none!)
+   still wins. */
+[data-card-stamp][aria-pressed] {
+  transition:
+    scale calc(320ms * var(--kf-speed, 1)) var(--ease-spring),
+    translate calc(320ms * var(--kf-speed, 1)) var(--ease-spring),
+    background-color calc(150ms * var(--kf-speed, 1)) var(--ease-house);
+}
+[data-card-stamp][aria-pressed="true"] {
+  scale: 0.96;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-card-stamp][aria-pressed] {
+    transition: none;
+  }
+}
+/* A stamp's rings go round its art, not its button: the art is the card, and the button can be a little larger. */
+[data-card-stamp][aria-pressed="true"] [data-slot="card-art"] > img,
+[data-card-line][aria-pressed="true"] {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -502,7 +617,11 @@ main > [data-slot="card"][data-tone="quiet"] {
   height: 0.9375rem;
 }
 [data-deck-viewer] [data-stamp-tags] {
-  max-width: calc(100% - 3.25rem); /* clear of the larger count */
+  max-width: calc(100% - 3.25rem - var(--stamp-inset, 4px)); /* clear of the larger count */
+}
+/* The viewer's larger tags sit further in, so they read as on the card rather than on its edge. */
+[data-deck-viewer] [data-card-stamp] {
+  --stamp-inset: 8px;
 }
 /* A line is a button while picking: it reads left to right like the line it is. */
 [data-card-line] {
@@ -516,8 +635,8 @@ button[data-card-line] {
 /* One tag per status the copies are in ("2A" over "1AP"), stacked up from the bottom left corner. */
 [data-stamp-tags] {
   position: absolute;
-  bottom: 4px;
-  left: 4px;
+  bottom: var(--stamp-inset, 4px);
+  left: var(--stamp-inset, 4px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -686,10 +805,100 @@ button[data-card-line] {
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+/* Only the viewer's deck (FitDeck) counts on one-line headings; in the stats and sample hand panels a long one wraps
+   rather than widening the page. */
+[data-deck-stats] [data-deck-label] {
+  white-space: normal;
+}
 [data-deck-label="sub"] {
   font-size: 12px;
   line-height: 18px;
   font-weight: 500;
+  color: var(--muted-foreground);
+}
+/* Deck stats: charts short enough that a column of them reads without much scrolling. */
+[data-deck-stats] {
+  --chart-height: 11rem;
+}
+/* Stats topics: a hairline and room between them, a title a step above the metric headings. */
+[data-stats-section] + [data-stats-section] {
+  border-top: 1px solid var(--border);
+  padding-top: 2.5rem;
+}
+[data-stats-title] {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+/* A line in place of a chart, like an empty sideboard's. */
+[data-stats-about] {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+/* The deck viewer's title, in the page title's display face so the sheet reads as a page. Its 32px line is offset to
+   centre on the actions beside it: the 40px keys (from 2px up) on a phone, the 28px keys (from 6px up) elsewhere. */
+[data-deck-title] {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  letter-spacing: normal;
+  text-wrap: balance;
+  margin-top: 0.125rem;
+}
+@media (min-width: 40rem) {
+  [data-deck-title] {
+    margin-top: -0.5rem;
+  }
+}
+/* On a phone the deck's actions move down to the tab row, so only the title keeps clear of the corner close key, and a
+   long one stops at two lines. */
+@media (max-width: 39.99rem) {
+  [data-deck-viewer] [data-slot="dialog-header"] {
+    padding-right: 0;
+  }
+  [data-deck-title] {
+    padding-right: 2.75rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+/* The card mix tables: counts right-aligned in tabular figures under their zone, each share a step quieter. */
+[data-stats-mix] :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Stats tables sit in narrow panels (a third of the sample hand): a little less padding, and the name column wraps
+   (never under 9rem, so a name doesn't break word by word) rather than pushing the numbers out of view. */
+[data-stats-mix] {
+  --table-padding: 0.5rem;
+}
+[data-stats-mix] td:first-child {
+  white-space: normal;
+  min-width: 9rem;
+}
+/* Grouped odds: a row is the group ("Each 3-of · 8 cards") over its cards, a line each at the table's size; its
+   figures sit level with the group's line. */
+[data-odds-grouped] td {
+  vertical-align: top;
+  padding-block: 0.625rem;
+}
+[data-odds-group] {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+[data-odds-group] + [data-odds-cards] {
+  margin-top: 0.375rem;
+}
+[data-stats-mix] [data-share] {
+  display: inline-block;
+  min-width: 3ch;
+  margin-left: 0.375rem;
   color: var(--muted-foreground);
 }
 [data-deck-count] {
@@ -700,7 +909,8 @@ button[data-card-line] {
 
 /* The chosen champion: a gold ring, so it stands out at a glance among the main deck. A ring, not an outline, so a
    pick's outline still shows around it. */
-:is([data-card-stamp], [data-card-line])[data-champion] {
+[data-card-stamp][data-champion] [data-slot="card-art"] > img,
+[data-card-line][data-champion] {
   box-shadow: 0 0 0 2px oklch(0.82 0.14 85), 0 0 12px -2px oklch(0.82 0.14 85);
 }
 [data-stamp-action] {
@@ -732,10 +942,19 @@ button[data-card-line] {
   cursor: zoom-in;
   border-radius: 3px;
 }
-/* The hairline goes round the image, not its slot, which can be taller than a battlefield. */
+/* The hairline goes round the image, not its slot, which can be taller than a battlefield. The image's corners are the
+   printed card's, about 3mm on a 63 x 88mm card, so they (and any ring drawn round them) scale with the art; a
+   battlefield lies on its side. */
 [data-slot="card-art"] > img {
-  border-radius: inherit;
+  border-radius: 4.8% / 3.4%;
   box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+[data-slot="card-art"][data-landscape] > img {
+  border-radius: 3.4% / 4.8%;
+}
+/* Art shown without a preview (large already) is not a zoom. */
+[data-slot="card-art"][data-preview="none"] {
+  cursor: inherit;
 }
 [data-slot="card-art-preview"] {
   position: fixed;
@@ -875,4 +1094,441 @@ td [data-slot="item"] {
 }
 @utility ease-pop {
   transition-timing-function: var(--ease-pop);
+}
+
+/* ── On the table (table.tsx): the deck on a playmat, as a player photographs it from their seat. The one place the
+   app leaves its flat fields. Every card is one size, as real cards are. Seen from a little above and in front, a
+   sleeved card shows its thickness as a crisp dark edge along its left and near (bottom) side rather than a soft
+   shadow. One lamp hangs over the top left of the mat and lights everything on it by where it lies: the mat and cards
+   brighter near it, its reflection in the sleeves closest to it, shadows cast away from it. Real, not rendered: no 3D
+   tilt. ── */
+:root {
+  /* The mat's ground colour: bright, as mats are, art a player shows off; the same in either theme, as it's a thing. */
+  --mat: oklch(0.6 0.115 284);
+  /* A sleeve's black back, a shade off the card's own black border so the card's rounded corners show inside it. */
+  --sleeve: oklch(0.2 0.006 285);
+  /* A sleeved card's edge in the photo's light: the black sleeve's side, darker than its face. */
+  --card-edge: oklch(0.06 0.004 285);
+}
+[data-mat] {
+  /* One card width for the whole mat, growing with it (cqi: its width) within the sizes a card reads at. */
+  --card: clamp(6rem, 9cqi, 8.75rem);
+  /* The lamp over the table, to tune by hand. --light: its strength (0 none, 1 a bare bulb close by, as in a deck
+     photo). --light-height: how high it hangs; higher spreads its glow, its reflection and its falloff wider (1 low
+     over the table). --light-x/-y: where it hangs over the mat, as fractions of its width and height (top left).
+     --glare-x/-y: where its reflection shows in the sleeves, between the lamp and the camera: just off the top left corner,
+     so no card sits under its brightest point and the cards nearest that corner catch its edge. */
+  --light: 0.83;
+  --light-height: 1.5;
+  --light-x: 0.04;
+  --light-y: 0;
+  --glare-x: 0;
+  --glare-y: -0.03;
+  /* How much the sleeve's clear film veils the card under it (0 a bare card, 1 a well-used sleeve): a faint milky haze
+     the lamp's light scatters off, a little less contrast, the colours a touch muted. */
+  --haze: 1;
+  /* How much larger the sleeve is than the card, as fractions of the card's width: a snug sleeve, a little room at the
+     open top, least at the bottom where the card rests. */
+  --sleeve-side: 0.012;
+  --sleeve-top: 0.016;
+  --sleeve-bottom: 0.008;
+  /* How the lamp's light falls away across the table, shared by the mat and every sleeve so a card is never darker than
+     the mat beside it. Shaped like a lamp hung high (light ∝ cos³ of the angle to it): barely dimmer for a long way,
+     then easing off, at most about a quarter darker at the far corner, never black. */
+  --falloff-r: calc(var(--mat-w, 1200px) * 0.9 * var(--light-height));
+  --falloff:
+    transparent,
+    oklch(0 0 0 / calc(0.04 * var(--light))) 20%,
+    oklch(0 0 0 / calc(0.11 * var(--light))) 40%,
+    oklch(0 0 0 / calc(0.2 * var(--light))) 60%,
+    oklch(0 0 0 / calc(0.27 * var(--light))) 80%,
+    oklch(0 0 0 / calc(0.31 * var(--light))) 100%;
+  container-type: inline-size;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem;
+  border-radius: 18px;
+  /* A printed cloth-topped rubber mat, built up as one is (table.tsx): its ground colour with the ink laid on a little
+     unevenly; then the print ([data-mat-art]), the cloth it's printed on ([data-mat-cloth]), the lamp's light on it all
+     ([data-mat-light]), the cards, and the camera ([data-mat-lens]). */
+  background: url("/textures/mat-print.png") 0 0 / 420px 420px, var(--mat);
+  /* The hem's width: the overlocked thread round its edge (::before). */
+  --hem: calc(var(--card, 7rem) * 0.05);
+  box-shadow:
+    /* The cloth just inside the hem, a touch shaded where the thread stands up off it. */
+    inset 0 0 calc(var(--card, 7rem) * 0.05) calc(var(--hem) * 1.05) oklch(0 0 0 / 0.32),
+    /* The rubber base, a few millimetres of it showing on the near side, and the mat's shadow on what it lies on. */
+    0 calc(var(--card, 7rem) * 0.028) 0 oklch(0.1 0.004 285),
+    0 calc(var(--card, 7rem) * 0.05) calc(var(--card, 7rem) * 0.1) oklch(0 0 0 / 0.55);
+}
+/* The stitched hem: dense overlocked thread wrapping the edge, its twist catching the light, lit from the lamp's side
+   (top left) and darker away from it, standing a little proud of the cloth. */
+[data-mat]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: var(--hem);
+  background:
+    repeating-linear-gradient(80deg, oklch(1 0 0 / 0.09) 0 0.6px, transparent 0.6px 1.8px),
+    repeating-linear-gradient(-10deg, oklch(0 0 0 / 0.25) 0 0.5px, transparent 0.5px 2.4px),
+    linear-gradient(135deg, oklch(0.3 0.012 285), oklch(0.16 0.008 285) 55%, oklch(0.12 0.006 285));
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* The artwork printed edge to edge, under the cards: the app's own character, big and off to the right as mat art
+   usually is, over washes of colour in the cards' own range. Ink on cloth: a little softer and flatter than on paper. */
+[data-mat-art],
+[data-mat-cloth],
+[data-mat-fibres],
+[data-mat-light],
+[data-mat-lens] {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+[data-mat-art] {
+  background:
+    var(--mat-print) no-repeat 92% 45% / auto 105%,
+    radial-gradient(55% 75% at 78% 45%, oklch(0.4 0.13 292 / 0.6), transparent 72%),
+    radial-gradient(45% 60% at 12% 88%, oklch(0.72 0.1 205 / 0.45), transparent),
+    radial-gradient(40% 50% at 42% 8%, oklch(0.74 0.11 345 / 0.3), transparent);
+  filter: saturate(1.05) contrast(0.94);
+}
+/* The cloth the art is printed on: a real neoprene scan (public/textures/mat-cloth.jpg, scripts/mat-cloth.mjs), lit
+   from the lamp's side, at its true size (26.5 cm on a 61 cm mat); and the soft waves a mat keeps from being rolled up.
+   Laid on with soft light, so it shows in the print the way the cloth shows through ink. */
+[data-mat-cloth] {
+  background:
+    url("/textures/mat-cloth.jpg") 0 0 / calc(100% * 265 / 610) auto,
+    url("/textures/mat-wash.png") center / 100% 100%,
+    url("/textures/mat-waves.png") center / 100% 100%;
+  background-blend-mode: soft-light, soft-light, normal;
+  mix-blend-mode: soft-light;
+}
+/* The tips of the cloth's fibres poking through the ink, catching the lamp as a fine pale speckle over the print: what
+   makes a print read as on fabric rather than paper. From the same scan, on the same tile as the cloth, so they sit on
+   its fibres; lightening only (screen), and below the lamp's light, so they fade away from it like the rest. */
+[data-mat-fibres] {
+  background: url("/textures/mat-fibres.jpg") 0 0 / calc(100% * 265 / 610) auto;
+  mix-blend-mode: screen;
+  opacity: 0.16;
+}
+/* The lamp's light on the mat. Matte, so near the lamp only a broad, soft brightening, never a sheen (that's the
+   sleeves' plastic); away from it, the same falloff as the cards, so a card is never darker than the mat beside it. */
+[data-mat-light] {
+  background:
+    radial-gradient(circle calc(var(--mat-w, 1200px) * 0.6 * var(--light-height)) at calc(var(--light-x) * 100%) calc(var(--light-y) * 100%), oklch(1 0 0 / calc(0.1 * var(--light))), transparent),
+    radial-gradient(circle var(--falloff-r) at calc(var(--light-x) * 100%) calc(var(--light-y) * 100%), var(--falloff));
+}
+/* The camera, over everything, cards too, as in any photo: a fine sensor grain and the lens darkening the corners a
+   touch. Only just there: enough to hold the scene together as one photo, never enough to notice. */
+[data-mat-lens] {
+  z-index: 3;
+  background:
+    radial-gradient(75% 75% at 50% 50%, transparent 60%, oklch(0 0 0 / 0.09)),
+    url("/textures/lens-grain.png") 0 0 / 200px 200px;
+}
+/* A hand, shot from nearer. */
+[data-mat="close"] {
+  --card: clamp(7rem, 19cqi, 11rem);
+}
+/* A fitted mat (table.tsx sets --card so every card shows) is a photo: nothing to scroll. Only if the cards can't fit at
+   the smallest size ("over") does it scroll after all. */
+[data-mat][data-fit=""] {
+  overflow: hidden;
+}
+/* The space a real-sized mat (table-motion.ts fitMat) is centred in. Past the mat's edges is just the table round it. */
+[data-mat-frame] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+/* A real mat's border and corners are in proportion to its cards. */
+[data-mat-frame] > [data-mat] {
+  /* The camera: a person photographing the table from their seat never holds it square over it, so the mat leans away a
+     little, its far (top) edge narrower than its near one. --camera-tilt: how far it leans; --camera-distance: how far
+     away the camera is, in mat widths (nearer exaggerates it). Subtle: there to be felt, not noticed. Laid out flat as
+     ever; table-motion.ts measures on the mat, not the screen. The slight scale keeps the wider near edge in the frame. */
+  --camera-tilt: 6deg;
+  --camera-distance: 2.2;
+  transform: perspective(calc(var(--mat-w, 1200px) * var(--camera-distance))) rotateX(var(--camera-tilt)) scale(0.98);
+  flex: none;
+  padding: calc(var(--card) * 0.2);
+  border-radius: calc(var(--card) * 0.12);
+}
+[data-mat] {
+  position: relative;
+}
+/* Cards on their way off the mat (table-motion.ts), over the ones staying, never in the pointer's way. */
+[data-mat-ghosts] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+/* A group of cards on the mat. --pile is the width a card takes here (a battlefield lies on its side, so it's as wide as
+   a card is tall); --step how far along the next card lies, --copy-step the next copy of the same card, a little
+   tighter. A step past the card's width leaves bare mat between cards instead. --squeeze (table-motion.ts fitMat):
+   how much tighter the chains are laid so a whole deck fits on a real mat, 0 loose to 1 as tight as still reads. */
+[data-mat-zone] {
+  --pile: var(--card);
+  --step: calc(var(--pile) * (0.44 - 0.2 * var(--squeeze, 0)));
+  --copy-step: calc(var(--pile) * (0.3 - 0.14 * var(--squeeze, 0)));
+}
+[data-mat-zone="tight"] {
+  --step: calc(var(--pile) * (0.3 - 0.1 * var(--squeeze, 0)));
+  --copy-step: calc(var(--pile) * (0.16 - 0.06 * var(--squeeze, 0)));
+}
+/* A battlefield is the same sleeved card turned on its side: as wide as a sleeved card is tall (the card's 744:1039 art
+   in the sleeve's margins below), exactly as tall as one is wide. */
+[data-mat-zone="field"] {
+  --pile: calc(var(--card) * (1 - 2 * var(--sleeve-side)) * 1039 / 744 + var(--card) * (var(--sleeve-top) + var(--sleeve-bottom)));
+  --step: calc(var(--pile) * (0.4 - 0.15 * var(--squeeze, 0)));
+}
+[data-mat-zone="apart"] {
+  --step: calc(var(--pile) * 1.12);
+}
+/* A chain wraps onto the next line like a row on the mat. Each card's run takes only --step along its line, the rest of
+   its top copy lying under the next card; the padding holds the last card's whole width. */
+[data-mat-cards] {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: calc(var(--card) * 0.12);
+  padding: 0 max(0px, calc(var(--pile) - var(--step))) 0.25rem 0;
+}
+[data-mat-cards] > li {
+  margin-right: calc(var(--step) - var(--pile));
+}
+/* A card the filters leave out is taken off the mat and the rest close up; a group with none left goes too. While the
+   mat measures (table.tsx) they're all back on, so the cards keep the size the whole deck sets. */
+[data-mat]:not([data-measuring]) [data-mat-cards] > li[data-off],
+[data-mat]:not([data-measuring]) [data-mat-zone]:not(:has([data-mat-cards] > li:not([data-off]))) {
+  display: none;
+}
+/* Rows of about --per-row cards (a sideboard's five): room for that many steps, and the last card's width. A card's
+   extra copies lie closer, so a row of runs holds a few less. */
+[data-per-row] [data-mat-cards] {
+  max-width: calc(var(--per-row) * var(--step) + var(--pile) - var(--step) + 1px);
+}
+/* One card's copies: a run of sleeved cards (table.tsx), nudged off the line a little. */
+[data-pile] {
+  position: relative;
+  translate: 0 var(--nudge-y, 0);
+}
+[data-table-card] {
+  /* The kit Item's entrance (a blur rising in) is for list rows: here it replayed on every card a filter put back. */
+  animation: none;
+  display: flex;
+  --item-padding: 0px;
+  --item-gap: 0px;
+  --item-radius: 8px;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  width: max-content;
+  background: transparent;
+  transition: translate calc(240ms * var(--kf-speed, 1)) var(--ease-spring);
+}
+/* A copy: the card in its sleeve. The sleeve is a little larger than the card and square-cornered where the card is
+   rounded, so its black back shows all round the card and in its corners, with a touch more room at the open top. Its
+   thickness (in proportion to the card) shows as a hard edge on its left and near side, with only a tight contact
+   shadow where it rests on the card or mat beneath, cast away from the lamp (bottom right). */
+[data-copy] {
+  /* Where the lamp and its reflection are, from this copy's own corner: the run's spot on the mat (table.tsx --at-x/-y)
+     and the copy's place along the run. */
+  --lx: calc(var(--light-x) * var(--mat-w, 1200px) - var(--at-x, 0px) - var(--i, 0) * var(--copy-step, 0px));
+  --ly: calc(var(--light-y) * var(--mat-h, 800px) - var(--at-y, 0px));
+  --gx: calc(var(--glare-x) * var(--mat-w, 1200px) - var(--at-x, 0px) - var(--i, 0) * var(--copy-step, 0px));
+  --gy: calc(var(--glare-y) * var(--mat-h, 800px) - var(--at-y, 0px));
+  --card-preview: 320px;
+  /* Each sleeve drawn once into a layer of its own and kept: moving cards (a filter closing up the gaps, the gather and
+     slide when they come and go) then only moves layers. Without it the GPU redrew every sleeve, with all its layers,
+     at the start and end of each move: the stutter. About 30 MB for a whole deck on a high-density screen. */
+  will-change: transform;
+  position: relative;
+  flex-shrink: 0;
+  width: var(--pile);
+  padding: calc(var(--card) * var(--sleeve-top)) calc(var(--card) * var(--sleeve-side)) calc(var(--card) * var(--sleeve-bottom));
+  /* Square corners, each worn round its own amount (table.tsx --c-*). */
+  border-radius:
+    calc(var(--card) * var(--c-tl, 0.008)) calc(var(--card) * var(--c-tr, 0.008))
+    calc(var(--card) * var(--c-br, 0.008)) calc(var(--card) * var(--c-bl, 0.008));
+  /* The sleeve's back, seen round the card: never a flat black, but a faint grain of its own. */
+  background:
+    url("/textures/sleeve-grain.png") var(--wear-y, 0) var(--wear-x, 0) / 120px 120px,
+    var(--sleeve);
+  box-shadow:
+    calc(var(--card) * -0.006) calc(var(--card) * 0.008) 0 var(--card-edge),
+    /* The gap under its edge, where little light gets in whatever the lamp: a tight dark line hugging the edge, which is
+       what darkens the card beneath where this one covers it. */
+    calc(var(--card) * -0.004) 0 calc(var(--card) * 0.012) calc(var(--card) * 0.001) oklch(0 0 0 / calc(0.35 + 0.15 * var(--light))),
+    /* Its cast shadow, straight away from the lamp and longer the further it lies from below it (table-motion.ts
+       --shadow-x/-y). With the lamp top left it falls bottom right, away from the card a chain lays it over. */
+    calc(var(--shadow-x, 0.5) * var(--card) * 0.012) calc(var(--shadow-y, 0.7) * var(--card) * 0.012) calc(var(--card) * 0.014) -0.5px oklch(0 0 0 / calc(0.14 + 0.21 * var(--light)));
+  rotate: var(--tilt, 0deg);
+  translate: var(--dx, 0) var(--dy, 0);
+}
+/* On its side the sleeve's margins turn with it: the open end, with the most room, on the left. */
+[data-pile][data-landscape] > [data-table-card] > [data-copy] {
+  padding: calc(var(--card) * var(--sleeve-side)) calc(var(--card) * var(--sleeve-bottom)) calc(var(--card) * var(--sleeve-side)) calc(var(--card) * var(--sleeve-top));
+}
+[data-copy] + [data-copy] {
+  margin-left: calc(var(--copy-step) - var(--pile));
+}
+/* The card sits a little off true in its sleeve (table.tsx): shifted and turned within the sleeve's margin. */
+[data-copy] > [data-slot="card-art"] {
+  width: 100%;
+  translate: var(--slip-x, 0) var(--slip-y, 0);
+  rotate: var(--slip-r, 0deg);
+}
+/* The card in its sleeve is still a card, with its thickness, and the lamp shows it the way it shows the whole sleeve on
+   the mat, only weaker: a dark seam round it, deepest on the side away from the lamp (table-motion.ts --shadow-x/-y).
+   Outside its edge, a crisp contact line and a soft shadow on the sleeve's back; just inside it, the edge dimming where
+   the film lifts off the card. And the film over it takes the edge off the print: a little flatter and a touch muted
+   (--haze). Only the card on the table: its lifted preview is the card itself, out of the sleeve. */
+[data-copy] [data-slot="card-art"] > img {
+  box-shadow:
+    /* The contact line at its edge, away from the lamp. */
+    calc(var(--shadow-x, 0.5) * var(--card) * 0.004) calc(var(--shadow-y, 0.7) * var(--card) * 0.005) 0 oklch(0 0 0 / 0.75),
+    /* A thin darkness all round where the film meets it, so the seam never vanishes on the lamp's side. */
+    0 0 calc(var(--card) * 0.006) calc(var(--card) * 0.001) oklch(0 0 0 / 0.5),
+    /* Its shadow spreading onto the sleeve's back. */
+    calc(var(--shadow-x, 0.5) * var(--card) * 0.01) calc(var(--shadow-y, 0.7) * var(--card) * 0.012) calc(var(--card) * 0.016) oklch(0 0 0 / calc(0.35 + 0.25 * var(--light)));
+  filter: contrast(calc(1 - 0.07 * var(--haze, 1))) saturate(calc(1 - 0.08 * var(--haze, 1)));
+}
+/* Just inside the card's edge, on the side away from the lamp, the print dims where the film lifts off it. */
+[data-copy] > [data-slot="card-art"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4.8% / 3.4%;
+  pointer-events: none;
+  box-shadow: inset calc(var(--shadow-x, 0.5) * var(--card) * -0.008) calc(var(--shadow-y, 0.7) * var(--card) * -0.01) calc(var(--card) * 0.014) oklch(0 0 0 / calc(0.3 + 0.2 * var(--light)));
+}
+[data-copy] > [data-slot="card-art"][data-landscape]::after {
+  border-radius: 3.4% / 4.8%;
+}
+button[data-table-card] [data-slot="card-art"] {
+  cursor: pointer;
+}
+/* The light is the sleeve's, not the card's: its flat plastic face, square to its square corners, over the margin as much
+   as the card. Lit by the one lamp, so continuous across the table: the lamp's reflection, a broad hotspot each sleeve
+   near it shows its part of; the cards dimming away from the lamp; the rims facing it (top and left) catching it; a
+   sheen down from the top edge; and the plastic's edge a hairline all round. */
+[data-copy]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* A layer of its own, so fading it (below) only blends a layer instead of redrawing the sleeve under it. */
+  will-change: opacity;
+  transition: opacity calc(420ms * var(--kf-speed, 1)) var(--ease-house);
+  background:
+    radial-gradient(circle calc(var(--mat-w, 1200px) * 0.12 * var(--light-height)) at var(--gx) var(--gy), oklch(1 0 0 / calc(0.3 * var(--light))), transparent),
+    radial-gradient(circle calc(var(--mat-w, 1200px) * 0.34 * var(--light-height)) at var(--gx) var(--gy), oklch(1 0 0 / calc(0.53 * var(--light))), oklch(1 0 0 / calc(0.175 * var(--light))) 35%, transparent),
+    radial-gradient(circle var(--falloff-r) at var(--lx) var(--ly), var(--falloff)),
+    linear-gradient(to bottom, oklch(1 0 0 / calc(0.036 + 0.128 * var(--light))), oklch(1 0 0 / 0.036) 7%, transparent 30%),
+    /* The lamp's glare: one soft streak of its reflection, stretched towards the camera as glare on a glossy surface is
+       when it's photographed at a slant, the same for every sleeve near it so each shows its slice of it; each sleeve,
+       lying at its own slight angle, shifts it a little (--glint), so it breaks a touch from card to card. */
+    radial-gradient(calc(var(--mat-w, 1200px) * 0.17 * var(--light-height)) calc(var(--mat-w, 1200px) * 0.42 * var(--light-height)) at calc(var(--gx) + var(--card) * var(--glint, 0)) calc(var(--gy) + var(--card) * 0.6 * var(--glint, 0)), oklch(1 0 0 / calc(0.15 * var(--light))), oklch(1 0 0 / calc(0.05 * var(--light))) 45%, transparent),
+    /* A handled card bows a little (table.tsx --bend): the half tipped towards the lamp a touch lighter, the other a
+       touch darker. Only ever a shade, never a warped shape. */
+    linear-gradient(var(--bend-a, 0deg), oklch(1 0 0 / calc(var(--bend, 0) * 0.07 * var(--light))), transparent 45% 55%, oklch(0 0 0 / calc(var(--bend, 0) * 0.1))),
+    /* The film's milky veil over the whole sleeve, a little stronger where the lamp lights it, as haze scatters light. */
+    linear-gradient(oklch(0.96 0.004 285 / calc(var(--haze, 1) * (0.02 + 0.035 * var(--light)))), oklch(0.96 0.004 285 / calc(var(--haze, 1) * (0.02 + 0.035 * var(--light))))),
+    /* A corner bent in a little (table.tsx --fold, on about one sleeve in five): the tipped-up triangle catching the
+       lamp, a thin crease shadow along the bend. */
+    linear-gradient(
+      var(--fold-a, 135deg),
+      oklch(1 0 0 / calc(var(--fold-on, 0) * (0.06 + 0.16 * var(--light)))) 0 var(--fold, 0%),
+      oklch(0 0 0 / calc(var(--fold-on, 0) * 0.35)) var(--fold, 0%) calc(var(--fold, 0%) + 0.7%),
+      transparent calc(var(--fold, 0%) + 0.7%)
+    );
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / calc(0.11 + 0.27 * var(--light))),
+    inset 1px 0 0 oklch(1 0 0 / calc(0.036 + 0.16 * var(--light))),
+    inset 0 0 0 1px oklch(1 0 0 / 0.06);
+}
+/* A card on its way across the mat (table.tsx data-relight): its light, still that of where it was, dims as it sets off,
+   and comes back up, now for where it lies, once it's there. Quick down, slower up. */
+[data-pile][data-relight] [data-copy]::after {
+  opacity: 0.3;
+  transition-duration: calc(180ms * var(--kf-speed, 1));
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-copy]::after {
+    transition: none;
+  }
+}
+/* The sleeve's worn edges (table.tsx): its rim roughened and a touch lighter, as scuffed plastic scatters the light,
+   fading in from the edge into the sleeve's own grain, worn more along some stretches than others and caught more by
+   the lamp. Light wear only: never enough to mark a card. */
+[data-sleeve-edge] {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* How far in from the edge the wear reaches, fading all the way: an inner glow, strongest at the very edge (the
+     corners blend where two sides meet), never a hard inner line. */
+  --rim: calc(var(--card) * 0.04);
+  box-shadow: inset 0 0 calc(var(--rim) * 0.9) calc(var(--rim) * 0.12) oklch(1 0 0 / 0.55);
+  /* Roughened, and only where the blotchy wear map lets it through: both in one tile, so one mask. */
+  mask: url("/textures/sleeve-edge.png") var(--wear-y, 0) var(--wear-x, 0) / 260px;
+  opacity: calc(var(--wear, 0.8) * (0.35 + 0.65 * var(--light)));
+}
+/* The sleeve's wear from handling: not scratches but scuffed patches, where cards turned against each other as they
+   were shuffled and pushed about. Fine scuffs at random, curved and straight, bunched where the friction was
+   (public/textures/sleeve-scuffs.png, made by scripts/sleeve-scuffs.mjs and scripts/textures.mjs), and a dense abrasion speckle,
+   gathered in a patch on each sleeve, in its own place and size (table.tsx --rub-*), fading out round it: never an
+   even pattern. Like real wear it shows where the lamp reflects and all but vanishes away from it. Above the gleam:
+   it's in the plastic's surface. */
+[data-copy]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    url("/textures/sleeve-scuffs.png"),
+    url("/textures/sleeve-speckle.png");
+  background-size: calc(var(--card) * (0.9 + 0.6 * var(--wear, 0.8))), 120px;
+  background-position:
+    var(--wear-x, 0) var(--wear-y, 0),
+    var(--wear-y, 0) var(--wear-x, 0);
+  /* Strongest where the lamp reflects (table-motion.ts --lit), and only in its rubbed patch. */
+  opacity: calc(var(--wear, 0.8) * (0.12 + 0.5 * var(--light)) * var(--lit, 1));
+  mask-image: radial-gradient(var(--rub-w, 60%) var(--rub-h, 45%) at var(--rub-x, 50%) var(--rub-y, 50%), #000, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.06));
+}
+[data-table-card]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+/* Picked to mulligan (a hand on the table): slid up out of line and ringed. */
+[data-pile][data-picked] > [data-table-card] {
+  translate: 0 -0.625rem;
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+/* Cards dealt onto the mat (a hand) come in a beat apart, as the sample hand's grid does. */
+[data-deal] [data-mat-cards] > li {
+  animation: kf-card-drawn calc(420ms * var(--kf-speed, 1)) var(--ease-spring) backwards;
+}
+[data-deal] [data-mat-cards] > li:nth-child(2) { animation-delay: calc(50ms * var(--kf-speed, 1)); }
+[data-deal] [data-mat-cards] > li:nth-child(3) { animation-delay: calc(100ms * var(--kf-speed, 1)); }
+[data-deal] [data-mat-cards] > li:nth-child(4) { animation-delay: calc(150ms * var(--kf-speed, 1)); }
+@media (prefers-reduced-motion: reduce) {
+  [data-table-card] {
+    transition: none;
+  }
+  [data-deal] [data-mat-cards] > li {
+    animation: none;
+  }
 }

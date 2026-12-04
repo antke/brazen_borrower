@@ -13,6 +13,10 @@ export const cardFields = {
   supertype: v.optional(v.string()),
   domains: v.optional(v.array(v.string())),
   tags: v.optional(v.array(v.string())),
+  // What playing it costs (energy, and power: runes recycled) and a unit's might; absent when the card has none.
+  energy: v.optional(v.number()),
+  power: v.optional(v.number()),
+  might: v.optional(v.number()),
 }
 
 export const loanItem = v.object({ cardId: v.id("cards"), quantity: v.number() })

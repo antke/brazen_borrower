@@ -23,6 +23,12 @@ test("toCard keeps the printed number's letter suffix and upper-cases the set", 
   })
 })
 
+test("toCard keeps a cost of 0 and leaves out the costs a card hasn't got", () => {
+  const raw = { printing_id: "p", riftboundId: "ogn-001-1", name: "Spell", set: "ogn", rarity: "Common", imgUrl: "" }
+  expect(toCard({ ...raw, energy: 0, power: 2, might: null })).toMatchObject({ energy: 0, power: 2 })
+  expect(toCard({ ...raw, energy: 0, power: 2, might: null })).not.toHaveProperty("might")
+})
+
 test("lentOut counts only unreturned loans from members, per lender and card", () => {
   const out = lentOut([
     { lender: { userId: "alice" }, items: [{ cardId: "x", quantity: 2 }, { cardId: "y", quantity: 1 }] },

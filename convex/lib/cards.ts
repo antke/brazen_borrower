@@ -9,6 +9,9 @@ export type RiftHuntCard = {
   supertype?: string | null
   domains?: string[] | null
   tags?: string[] | null
+  energy?: number | null
+  power?: number | null
+  might?: number | null
 }
 
 export function toCard(raw: RiftHuntCard) {
@@ -24,6 +27,10 @@ export function toCard(raw: RiftHuntCard) {
     ...(raw.supertype ? { supertype: raw.supertype } : {}),
     domains: raw.domains ?? [],
     tags: raw.tags ?? [],
+    // 0 is a real cost, so only null and missing are left out.
+    ...(raw.energy != null ? { energy: raw.energy } : {}),
+    ...(raw.power != null ? { power: raw.power } : {}),
+    ...(raw.might != null ? { might: raw.might } : {}),
   }
 }
 

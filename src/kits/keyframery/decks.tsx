@@ -3,6 +3,7 @@
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
+  GalleryHorizontalEndIcon,
   CheckIcon,
   ClipboardPasteIcon,
   EyeIcon,
@@ -15,8 +16,10 @@ import {
   ListChecksIcon,
   MinusIcon,
   PlusIcon,
+  RefreshCwIcon,
   ShapesIcon,
   ShareIcon,
+  ShuffleIcon,
   Trash2Icon,
   TriangleAlertIcon,
   XIcon,
@@ -27,6 +30,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { LANDSCAPE, PORTRAIT, fitCards, fitLines, useMinWidth } from "@/core/fit"
+import { deckStats, type DeckStats as DeckStatsOf } from "@/core/deck-stats"
+import { HAND_SIZE, MAX_DRAWS_PER_TURN, MULLIGAN_MAX, TURNS, chanceToDraw, drawOdds, expectedRunes, runesBy, useSampleHand } from "@/core/sample-hand"
 import { formatDate } from "@/core/format"
 import { cn } from "@/kits/keyframery/lib/utils"
 import {
@@ -61,7 +66,21 @@ import { useSession } from "@/core/people"
 import mark from "@/images/borrower_mark.png"
 import { Badge } from "@/kits/keyframery/ui/badge"
 import { Button } from "@/kits/keyframery/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/kits/keyframery/ui/card"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/kits/keyframery/ui/card"
+import {
+  Chart,
+  ChartCursor,
+  ChartGrid,
+  ChartLegend,
+  ChartMarks,
+  ChartPlot,
+  ChartTooltip,
+  ChartTooltipItem,
+  ChartTooltipLabel,
+  ChartXAxis,
+  ChartYAxis,
+  Roll,
+} from "@/kits/keyframery/ui/chart"
 import {
   Dialog,
   DialogBackdrop,
@@ -77,11 +96,13 @@ import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
 import { Input } from "@/kits/keyframery/ui/input"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
+import { SegmentedControl, SegmentedControlItem } from "@/kits/keyframery/ui/segmented-control"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Textarea } from "@/kits/keyframery/ui/textarea"
-import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DomainIcon, Domains, isLandscape } from "./cards"
+import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape } from "./cards"
 import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, Tip } from "./fields"
 import { PageHeader, SignIn } from "./shell"
+import { MatZone, Playmat, TableCard } from "./table"
 
 const zoneLabel = (zone: DeckZone) => ZONES.find((z) => z.zone === zone)!.label.toLowerCase()
 
@@ -292,8 +313,9 @@ function Browser({ draft }: { draft: DeckDraft }) {
   )
 }
 
-/** The deck as art stamps (a click takes a copy out) or as a two-column list of lines. */
-type DeckView = "grid" | "list"
+/** The deck as art stamps (a click takes a copy out), as a two-column list of lines, or on the table (sleeved piles on
+    a playmat, table.tsx). */
+type DeckView = "grid" | "list" | "table"
 
 /** A status on a card's small tag, as an icon; the whole shows on hover and to screen readers. */
 const STATUS_ICONS: Record<DeckStatus, LucideIcon> = { available: CheckIcon, borrowed: ArrowDownLeftIcon, posted: MailIcon, awaiting: ClockIcon, lent: ArrowUpRightIcon, missing: XIcon }
@@ -373,21 +395,34 @@ function DeckCard({
     "aria-label": labels.pickDeckCard(card.name, zone),
     onClick: select.toggle,
   }
+  // A click on the card takes one copy out (of its last status); its corner button opens the copies and statuses.
+  // Viewing, the card can't lose copies, so a click opens the statuses instead.
+  const press =
+    picking ||
+    (viewOnly
+      ? { "aria-label": labels.deckCard(card.name, zone), onClick: () => openWith(true) }
+      : { "aria-label": labels.removeOneFromDeck(card.name, zone), onClick: () => draft.removeOne(last), action: menu })
   return (
     <Dialog open={open} onOpenChange={openWith}>
-      {view === "grid" ? (
-        // A click on the card takes one copy out (of its last status); its corner button opens the copies and statuses.
-        // Viewing, the card can't lose copies, so a click opens the statuses instead.
+      {view === "table" ? (
+        // Every copy lies on the table, each over the one before: the run is the count. Only to look at: no click, no
+        // picking, no edit key (the grid and list do those). Its statuses go unmarked, as on a real table; they're read
+        // out, and the status filters show them.
+        <TableCard
+          card={card}
+          seed={cardKeyOf(lines[0])}
+          copies={quantity}
+          role="img"
+          aria-label={`${counted ? `${quantity} × ` : ""}${card.name}: ${tags.map((t) => t.title).join(", ")}`}
+        />
+      ) : view === "grid" ? (
         <CardStamp
           card={card}
           count={counted ? quantity : undefined}
           tags={tags}
           data-champion={champion}
           aria-description={tags.map((t) => t.title).join(", ")}
-          {...(picking ||
-            (viewOnly
-              ? { "aria-label": labels.deckCard(card.name, zone), onClick: () => openWith(true) }
-              : { "aria-label": labels.removeOneFromDeck(card.name, zone), onClick: () => draft.removeOne(last), action: menu }))}
+          {...press}
         />
       ) : (
         <CardLine
@@ -759,20 +794,29 @@ function EditPicked({
 
 /** The deck and its filters. `viewOnly` (the deck viewer) leaves out adding and removing: cards only change status,
     and each change saves the deck. */
-function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean }) {
-  const { problems } = draft.issues
+/** How the deck pane shows the deck: its filters, view, grouping and picks. Held by the pane's parent, so switching to
+    the Stats tab (which unmounts the pane) keeps them. */
+function useDeckPaneView() {
   // Narrows the cards shown to some statuses (none picked shows every card); the counts stay the whole deck's.
   const [statuses, setStatuses] = useState<DeckStatus[]>([])
-  const [view, setView] = useState<DeckView>("grid")
+  const [view, setView] = useState<Exclude<DeckView, "table">>("grid")
+  // On the table: the deck and sample hand as cards on a playmat, a mode of its own across the tabs.
+  const [onTable, setOnTable] = useState(false)
   // Narrows the cards shown by name and colour too: the legend's colours once there is one.
   const [query, setQuery] = useState("")
   const [domains, setDomains] = useState<string[]>([])
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const domainChoices = draft.legend ? DOMAINS.filter((d) => draft.legend?.domains?.includes(d)) : DOMAINS
   const [byType, setByType] = useState(false)
   // Picking several cards to edit or delete at once. Cards are picked by their key, so a pick outlives filtering.
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
+  return { statuses, setStatuses, view, setView, onTable, setOnTable, query, setQuery, domains, setDomains, byType, setByType, selecting, setSelecting, picked, setPicked }
+}
+
+function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: boolean; pane: ReturnType<typeof useDeckPaneView> }) {
+  const { problems } = draft.issues
+  const { statuses, setStatuses, view, setView, onTable, query, setQuery, domains, setDomains, byType, setByType, selecting, setSelecting, picked, setPicked } = pane
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const domainChoices = draft.legend ? DOMAINS.filter((d) => draft.legend?.domains?.includes(d)) : DOMAINS
   const [editing, setEditing] = useState(false)
   const toggleSelecting = (on: boolean) => {
     setSelecting(on)
@@ -780,8 +824,25 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
   }
   const everyCard = Map.groupBy(draft.lines, cardKeyOf)
   const pickedGroups = picked.flatMap((key) => (everyCard.has(key) ? [everyCard.get(key)!] : []))
+  // `off`: on the table, a card the filters leave out, taken off the mat (table.tsx).
+  const deckCard = (group: DraftLine[], as: DeckView, off?: boolean) => {
+    const key = cardKeyOf(group[0])
+    const on = picked.includes(key)
+    return (
+      <li key={key} data-off={off ? "" : undefined}>
+        <DeckCard
+          draft={draft}
+          lines={group}
+          view={as}
+          viewOnly={viewOnly}
+          select={selecting && as !== "table" ? { picked: on, toggle: () => setPicked(on ? picked.filter((k) => k !== key) : [...picked, key]) } : undefined}
+        />
+      </li>
+    )
+  }
   // `tracks`: the viewer's fitted rows and columns (FitDeck), in place of the usual grid.
-  const list = (groups: DraftLine[][], label: string, tracks?: React.CSSProperties) => (
+  // `landscape`: battlefields, which the viewer shows a column of, each as wide as the deck (two or more abreast from sm).
+  const list = (groups: DraftLine[][], label: string, tracks?: React.CSSProperties, landscape?: boolean) => (
     <ul
       key={label}
       aria-label={label}
@@ -794,36 +855,23 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
               viewOnly
               ? "grid gap-2 sm:grid-cols-2"
               : "grid grid-cols-2 gap-2"
-            : "grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
+            : landscape && viewOnly
+              ? "grid gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              : "grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
       }
     >
-      {groups.map((group) => {
-        const key = cardKeyOf(group[0])
-        const on = picked.includes(key)
-        return (
-          <li key={key}>
-            <DeckCard
-              draft={draft}
-              lines={group}
-              view={view}
-              viewOnly={viewOnly}
-              select={selecting ? { picked: on, toggle: () => setPicked(on ? picked.filter((k) => k !== key) : [...picked, key]) } : undefined}
-            />
-          </li>
-        )
-      })}
+      {groups.map((group) => deckCard(group, view))}
     </ul>
   )
   const linesIn = (zones: DeckZone[]) =>
     draft.lines.filter((l) => zones.includes(l.zone)).sort((a, b) => zones.indexOf(a.zone) - zones.indexOf(b.zone))
   // A card's lines in one zone (one per status) show as one card; the status filters keep it when any copy matches.
-  const shownIn = (zones: DeckZone[]) =>
-    [...Map.groupBy(linesIn(zones), cardKeyOf).values()].filter(
-      (group) =>
-        (!statuses.length || group.some((l) => statuses.includes(l.status))) &&
-        words.every((w) => group[0].card.name.toLowerCase().includes(w)) &&
-        (!domains.length || domains.some((d) => group[0].card.domains?.includes(d)))
-    )
+  const matches = (group: DraftLine[]) =>
+    (!statuses.length || group.some((l) => statuses.includes(l.status))) &&
+    words.every((w) => group[0].card.name.toLowerCase().includes(w)) &&
+    (!domains.length || domains.some((d) => group[0].card.domains?.includes(d)))
+  const groupsIn = (zones: DeckZone[]) => [...Map.groupBy(linesIn(zones), cardKeyOf).values()]
+  const shownIn = (zones: DeckZone[]) => groupsIn(zones).filter(matches)
   // The main deck's and sideboard's copies over what they hold, "39/40"; other zones go uncounted in the viewer.
   const countFor = (zones: DeckZone[]) =>
     zones.includes("main") || zones.includes("side")
@@ -873,7 +921,7 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
                 </div>
               )
             })
-          : shown.length > 0 && list(shown, label)}
+          : shown.length > 0 && list(shown, label, undefined, zones.includes("battlefield"))}
       </section>
     )
   }
@@ -890,6 +938,46 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
     { label: "Main deck", count: countFor(["champion", "main"]), subs: subsOf([...shownIn(["champion"]), ...shownIn(["main"])]) },
     { label: "Sideboard", count: countFor(["side"]), subs: subsOf(shownIn(["side"])) },
   ].filter((s) => s.subs.some((sub) => sub.groups.length > 0))
+  // On the table, a group the filters (or the deck) leave empty is left off. The main deck lies as players sort it:
+  // units, spells, gear, each by cost.
+  // Every card in the deck goes on the mat; the ones the filters leave out are taken off it (data-off), so the rest close
+  // up but the cards stay the size the whole deck sets.
+  const matZone = (label: string, zones: DeckZone[], lie: React.ComponentProps<typeof MatZone>["lie"], perRow?: number) => {
+    const all = groupsIn(zones)
+    if (zones.includes("main"))
+      all.sort(
+        (a, b) =>
+          TYPE_GROUPS.findIndex((t) => t.match(a[0].card.type)) - TYPE_GROUPS.findIndex((t) => t.match(b[0].card.type)) ||
+          (a[0].card.energy ?? 99) - (b[0].card.energy ?? 99) ||
+          a[0].card.name.localeCompare(b[0].card.name)
+      )
+    return all.length > 0 && (
+      <MatZone label={label} lie={lie} perRow={perRow}>
+        {all.map((group) => deckCard(group, "table", !matches(group)))}
+      </MatZone>
+    )
+  }
+  // As in a deck photo, with bare mat between the groups: the legend, champion and battlefields along the top, the main
+  // deck under them on the left; the sideboard in rows of five on the right, the runes (part of neither) below it. The
+  // whole deck shows at once on a real-sized mat (no scrolling); the bare mat between groups is in card widths, so it
+  // keeps its proportion too.
+  const table = (
+    <Playmat label={labels.deckOnTable} fit className="mt-2 min-h-0 flex-1">
+      <div className="flex gap-[calc(var(--card)*0.22)]">
+        <div className="flex min-w-0 flex-1 flex-col gap-[calc(var(--card)*0.18)]">
+          <div className="flex flex-wrap items-start gap-[calc(var(--card)*0.22)]">
+            {matZone("Legend and champion", ["legend", "champion"], "apart")}
+            {matZone("Battlefields", ["battlefield"], "field")}
+          </div>
+          {matZone("Main deck", ["main"], "chain")}
+        </div>
+        <div className="flex min-w-0 flex-none flex-col gap-[calc(var(--card)*0.18)]">
+          {matZone("Sideboard", ["side"], "chain", 5)}
+          {matZone("Runes", ["rune"], "tight")}
+        </div>
+      </div>
+    </Playmat>
+  )
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* The viewer puts the search and the filters on one line on a wide window, leaving the cards more height. */}
@@ -919,6 +1007,9 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
         })}
       </div>
       <div className={cn("flex shrink-0 flex-col gap-2", viewOnly && "lg:flex-1 lg:flex-row lg:items-center")}>
+      {/* The table lays the deck out its own way and is only for looking, so the grid's views, grouping and picking step
+          aside; the filters stay. */}
+      {!onTable && (
       <div className="flex flex-wrap items-center gap-1.5 lg:mr-auto">
         <div role="group" aria-label={labels.deckView} className="flex gap-1">
           {(["grid", "list"] as const).map((v) => (
@@ -977,10 +1068,15 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
           )}
         </div>
       </div>
+      )}
         {/* Six statuses don't fit by name, so each filter is its icon and the deck's copies in that status; the name shows
-            on hover and to screen readers. They get a row of their own, evenly spaced (two rows of three on a phone, where
-            six don't fit), and sit beside the other controls only in the viewer on a wide window. */}
-        <div role="group" aria-label={labels.statusFilters} className={cn("grid grid-cols-3 gap-1.5 sm:grid-cols-6", viewOnly && "lg:flex")}>
+            on hover and to screen readers. They get a row of their own, evenly spaced (one row that scrolls sideways on a
+            phone, where six may not fit), and sit beside the other controls only in the viewer on a wide window. */}
+        <div
+          role="group"
+          aria-label={labels.statusFilters}
+          className={cn("flex gap-1.5 max-sm:-m-1 max-sm:overflow-x-auto max-sm:p-1 sm:grid sm:grid-cols-6", viewOnly && "lg:flex")}
+        >
         {STATUSES.map(({ status, label }) => {
           const on = statuses.includes(status)
           const copies = draft.lines.filter((l) => l.status === status).reduce((sum, l) => sum + l.quantity, 0)
@@ -988,6 +1084,7 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
             <Button
               key={status}
               size="sm"
+              className="max-sm:flex-1"
               variant={on ? "primary" : "default"}
               aria-pressed={on}
               aria-label={labels.filterStatus(label)}
@@ -1013,7 +1110,9 @@ function DeckPane({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean })
           }}
         />
       )}
-      {fitted ? (
+      {onTable ? (
+        table
+      ) : fitted ? (
         <FitDeck lead={fitLead} sections={fitSections} list={list} lines={view === "list"} />
       ) : (
         <div className="relative -m-1 mt-2 flex min-h-0 flex-col gap-7 overflow-y-auto overscroll-contain p-1 lg:flex-1">
@@ -1169,9 +1268,556 @@ function FitDeck({
   )
 }
 
+/** The series' colours, from the theme's chart and domain tokens (globals.css). */
+const TYPE_SERIES = { Unit: { label: "Units", color: "var(--chart-unit)" }, Spell: { label: "Spells", color: "var(--chart-spell)" }, Gear: { label: "Gear", color: "var(--chart-gear)" } }
+const POWER_SERIES = { copies: { label: "Copies", color: "var(--chart-power)" } }
+const MIGHT_SERIES = { copies: { label: "Units", color: "var(--chart-unit)" } }
+const one = (n: number) => n.toFixed(1)
+
+type ZoneStats = { label: string; stats: DeckStatsOf<DraftLine> }
+type ChartSeries = Record<string, { label: string; color: string }>
+
+/** A bar chart whose tooltip lists the cards in the bar hovered (or focused with the arrow keys): each by name with its
+    colours and copies, dotted in its type's colour. `name` titles the bar, like "3 energy". */
+function CardsChart({
+  data,
+  categoryKey,
+  config,
+  stacked,
+  name,
+}: {
+  data: ({ cards: DraftLine[] } & Record<string, unknown>)[]
+  categoryKey: string
+  config: ChartSeries
+  stacked?: boolean
+  name: (category: string) => string
+}) {
+  const cardsAt = new Map(data.map((row) => [String(row[categoryKey]), row.cards]))
+  // A card's lines (one per status) as one card.
+  const cardsIn = (category: string) =>
+    [...Map.groupBy(cardsAt.get(category) ?? [], (l) => l.card._id).values()].map((lines) => ({
+      card: lines[0].card,
+      quantity: lines.reduce((sum, l) => sum + l.quantity, 0),
+    }))
+  const seriesOf = (type?: string) => (type && type in config ? type : Object.keys(config)[0])
+  return (
+    <Chart data={data} categoryKey={categoryKey} config={config} stacked={stacked}>
+      {(state) => (
+        <>
+          {state.series.length > 1 && <ChartLegend />}
+          <ChartYAxis />
+          <ChartPlot>
+            <ChartGrid />
+            <ChartCursor />
+            <ChartMarks />
+            <ChartTooltip>
+              {(tip) => {
+                const cards = cardsIn(tip.title)
+                return (
+                  <>
+                    <ChartTooltipLabel>
+                      {name(tip.title)} · {labels.copies(cards.reduce((sum, c) => sum + c.quantity, 0))}
+                    </ChartTooltipLabel>
+                    {cards.map(({ card, quantity }) => (
+                      <ChartTooltipItem key={card._id} value={seriesOf(card.type)}>
+                        <span data-indicator="" />
+                        <span className="flex items-center gap-1.5">
+                          {baseName(card.name)}
+                          {card.domains?.filter((d) => d in DOMAIN_ICONS).map((d) => <DomainIcon key={d} domain={d} size={14} />)}
+                        </span>
+                        <Roll text={"×" + quantity} />
+                      </ChartTooltipItem>
+                    ))}
+                  </>
+                )
+              }}
+            </ChartTooltip>
+          </ChartPlot>
+          <ChartXAxis />
+        </>
+      )}
+    </Chart>
+  )
+}
+
+/** A split of the copies as a table: a row per kind (type or colour), a column per zone, each cell its copies and share.
+    A two-colour card counts in both colours, so colours can add up past 100%. */
+function MixTable({
+  title,
+  head,
+  zones,
+  rows,
+}: {
+  title: string
+  head: string
+  zones: ZoneStats[]
+  rows: { key: string; label: React.ReactNode; copies: (s: DeckStatsOf<DraftLine>) => number }[]
+}) {
+  return (
+    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
+      <h4 data-deck-label="">{title}</h4>
+      {/* data-stats-mix: numbers right-aligned in tabular figures, shares quieter (globals.css). */}
+      <Table aria-label={title} data-stats-mix="">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{head}</TableHead>
+            {zones.map((z) => (
+              <TableHead key={z.label}>{z.label}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell>{r.label}</TableCell>
+              {zones.map(({ label, stats }) => {
+                const n = r.copies(stats)
+                return (
+                  <TableCell key={label}>
+                    {n === 0 ? (
+                      <span data-share="">–</span>
+                    ) : (
+                      <>
+                        {n} <span data-share="">{Math.round((n / stats.copies) * 100)}%</span>
+                      </>
+                    )}
+                  </TableCell>
+                )
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}
+
+/** A topic of the stats (costs, card mix, units): its title, then its metrics. Sections are set apart by a rule and
+    space (globals.css); a metric's main deck and sideboard sit close, side by side. */
+function StatsSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} data-stats-section="" className="flex flex-col gap-6">
+      <h3 data-stats-title="">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** One metric for each zone, the main deck beside the sideboard when the pane has room. `aside`: a figure beside the
+    zone's name, like its average. */
+function Metric({
+  title,
+  zones,
+  aside,
+  children,
+}: {
+  title: string
+  zones: ZoneStats[]
+  aside?: (s: DeckStatsOf<DraftLine>) => string
+  children: (s: DeckStatsOf<DraftLine>) => React.ReactNode
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <h4 data-deck-label="">{title}</h4>
+      <div className="grid gap-x-10 gap-y-6 @2xl:grid-cols-2">
+        {zones.map(({ label, stats }) => (
+          <div key={label} role="group" aria-label={`${title}: ${label}`} className="flex min-w-0 flex-col gap-2">
+            <p data-deck-label="sub">
+              {label}
+              {stats.copies > 0 && aside && <span data-deck-count="">{aside(stats)}</span>}
+            </p>
+            {stats.copies === 0 ? <p data-stats-about="">{labels.noStatsYet}</p> : children(stats)}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** The deck's numbers by topic, each metric's main deck (its chosen champion in) beside the sideboard. The viewer leaves
+    out an empty sideboard, as it does in the card view. */
+function DeckStats({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean }) {
+  const linesIn = (zones: DeckZone[]) => draft.lines.filter((l) => zones.includes(l.zone))
+  const zones: ZoneStats[] = [
+    { label: "Main deck", stats: deckStats(linesIn(["champion", "main"])) },
+    { label: "Sideboard", stats: deckStats(linesIn(["side"])) },
+  ].filter((z) => !(viewOnly && z.label === "Sideboard" && z.stats.copies === 0))
+  const hasUnits = zones.some((z) => z.stats.types.find((t) => t.type === "Unit")!.copies > 0)
+  return (
+    // data-deck-stats: the charts' height and the sections' look (globals.css). Columns follow the pane, not the window.
+    <div data-deck-stats="" className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+      <div className="flex flex-col gap-10 pb-4">
+        {zones.some((z) => z.stats.unsynced) && <Note>{labels.costsNotSynced}</Note>}
+        <StatsSection title={labels.statsCosts}>
+          <Metric title={labels.energyCurve} zones={zones} aside={(s) => labels.average(one(s.averageEnergy))}>
+            {(s) => <CardsChart data={s.energy} categoryKey="cost" config={TYPE_SERIES} stacked name={(c) => `${c} energy`} />}
+          </Metric>
+          <Metric title={labels.powerCurve} zones={zones} aside={(s) => labels.average(one(s.averagePower))}>
+            {(s) => <CardsChart data={s.power} categoryKey="cost" config={POWER_SERIES} name={(c) => `${c} power`} />}
+          </Metric>
+        </StatsSection>
+        <StatsSection title={labels.statsMix}>
+          {/* Two small tables side by side: comparing main deck and sideboard is a glance along a row. */}
+          <div className="grid items-start gap-x-10 gap-y-8 @2xl:grid-cols-2">
+            <MixTable
+              title={labels.cardTypes}
+              head="Type"
+              zones={zones}
+              rows={CARD_TYPES.map((type) => ({ key: type, label: TYPE_SERIES[type].label, copies: (s) => s.types.find((t) => t.type === type)!.copies }))}
+            />
+            <MixTable
+              title={labels.cardColours}
+              head="Colour"
+              zones={zones}
+              rows={[...DOMAINS, "Colorless"]
+                .filter((d) => zones.some((z) => z.stats.domains.some((x) => x.domain === d)))
+                .map((d) => ({
+                  key: d,
+                  label: (
+                    <span className="flex items-center gap-2">
+                      {d in DOMAIN_ICONS && <DomainIcon domain={d} />}
+                      {d}
+                    </span>
+                  ),
+                  copies: (s) => s.domains.find((x) => x.domain === d)?.copies ?? 0,
+                }))}
+            />
+          </div>
+        </StatsSection>
+        {hasUnits && (
+          <StatsSection title={labels.statsUnits}>
+            <Metric title={labels.unitMight} zones={zones}>
+              {(s) => <CardsChart data={s.might} categoryKey="value" config={MIGHT_SERIES} name={(c) => `${c} might`} />}
+            </Metric>
+          </StatsSection>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The chance of seeing each main-deck card from a fresh shuffle: in the opening hand, and by `turn` at `draws` a turn.
+    No mulligan counted. The chosen champion starts in its own zone, so it's never drawn. */
+function FreshOdds({ main, turn, draws }: { main: DraftLine[]; turn: number; draws: number }) {
+  const cards = [...Map.groupBy(main, (l) => l.card._id).values()]
+    .map((lines) => ({ card: lines[0].card, copies: lines.reduce((sum, l) => sum + l.quantity, 0) }))
+    .sort((a, b) => b.copies - a.copies || a.card.name.localeCompare(b.card.name))
+  const deck = cards.reduce((sum, c) => sum + c.copies, 0)
+  // From a fresh shuffle the odds depend only on a card's copies, so cards with as many copies share a row: the number
+  // reads as what it is (per card, by copies) instead of the same figure repeated down a list.
+  const groups = [...Map.groupBy(cards, (c) => c.copies)]
+  return (
+    <OddsTable
+      label={labels.freshShuffle}
+      head="Copies"
+      grouped
+      columns={[labels.openingHand, labels.byTurn(turn)]}
+      rows={groups.map(([copies, group]) => ({
+        key: String(copies),
+        label: (
+          <>
+            <span data-odds-group="">{labels.copiesEach(copies, group.length)}</span>
+            <ul aria-label={labels.copiesEach(copies, group.length)} data-odds-cards="" className="flex flex-col gap-1">
+              {group.map(({ card }) => (
+                <li key={card._id}>
+                  <NameWithColours name={baseName(card.name)} card={card} />
+                </li>
+              ))}
+            </ul>
+          </>
+        ),
+        cells: [percent(chanceToDraw(deck, copies, HAND_SIZE)), percent(chanceToDraw(deck, copies, HAND_SIZE + turn * draws))],
+      }))}
+    />
+  )
+}
+
+const percent = (p: number) => `${Math.round(p * 100)}%`
+
+/** A table of odds or counts, in the stats' tabular look (data-stats-mix): a row per card or rune, a column per turn. */
+function OddsTable({
+  label,
+  head,
+  columns,
+  rows,
+  grouped,
+  rowPreview,
+}: {
+  label: string
+  head: string
+  columns: string[]
+  rows: { key: string; label: React.ReactNode; cells: string[] }[]
+  /** Rows of several lines (a group and its cards): figures sit level with the group's first line (globals.css). */
+  grouped?: boolean
+  /** Resting anywhere on a row lifts its card, not only on its name (globals.css). */
+  rowPreview?: boolean
+}) {
+  return (
+    <section aria-label={label} className="flex min-w-0 flex-col gap-3">
+      <h4 data-deck-label="">{label}</h4>
+      <Table aria-label={label} data-stats-mix="" data-odds-grouped={grouped ? "" : undefined} data-row-preview={rowPreview ? "" : undefined}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{head}</TableHead>
+            {columns.map((c) => (
+              <TableHead key={c}>{c}</TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={r.key}>
+              <TableCell>{r.label}</TableCell>
+              {r.cells.map((c, i) => (
+                <TableCell key={i}>{c}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}
+
+/** A card's name with its colours, for the odds tables. */
+function NameWithColours({ name, card }: { name: string; card: DraftLine["card"] }) {
+  return (
+    // data-odds-name: resting on the name lifts the card to the left, over the hand, never over the list (globals.css).
+    // The same 320px image the deck's cards load, so it's usually cached.
+    <span data-odds-name="">
+      <CardArt src={card.imageUrl} preview={LARGE_PREVIEW}>
+        <span className="flex items-center gap-2">
+          {name}
+          {card.domains?.filter((d) => d in DOMAIN_ICONS).map((d) => <DomainIcon key={d} domain={d} size={14} />)}
+        </span>
+      </CardArt>
+    </span>
+  )
+}
+
+/** An opening hand off the shuffled main deck (the chosen champion stays out, in its zone), with a mulligan of up to
+    two, and the runes channelled on turn 1 off the shuffled rune deck (two going first, three on the draw). Beside them,
+    the odds of drawing each card still in the deck by the next turns and the runes to expect by then. The hand's
+    controls lead the hand; the draws per turn head the odds, the only thing they change. */
+function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean }) {
+  const main = draft.lines.filter((l) => l.zone === "main")
+  const runeDeck = draft.lines.filter((l) => l.zone === "rune")
+  const hand = useSampleHand(main, runeDeck, (c) => c._id)
+  const [picked, setPicked] = useState<number[]>([])
+  const [onTheDraw, setOnTheDraw] = useState(false)
+  // The odds for the hand dealt, or for any game from a fresh shuffle by a turn of the reader's choosing.
+  const [oddsFor, setOddsFor] = useState<"hand" | "game">("hand")
+  const [byTurn, setByTurn] = useState(3)
+  // The runes channelled on turn 1, off the top of the shuffled rune deck.
+  const firstRunes = hand.runes.slice(0, runesBy(1, onTheDraw))
+  const [draws, setDraws] = useState(1)
+  const odds = drawOdds(hand, draws, (c) => c._id, (c) => c.name)
+  const runeLines = [...Map.groupBy(runeDeck, (l) => l.card._id).values()]
+  const runeTotal = runeLines.flat().reduce((sum, l) => sum + l.quantity, 0)
+  if (hand.hand.length === 0) return <EmptyNote>{labels.noHandYet}</EmptyNote>
+  const toggle = (id: number) =>
+    setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : picked.length < MULLIGAN_MAX ? [...picked, id] : picked)
+  const handCard = ({ id, card }: (typeof hand.hand)[number]) => {
+    const on = picked.includes(id)
+    const press = {
+      checked: on,
+      "aria-pressed": hand.mulliganed ? undefined : on,
+      "aria-label": hand.mulliganed ? card.name : labels.pickForMulligan(card.name),
+      onClick: () => !hand.mulliganed && toggle(id),
+    }
+    return <li key={id}>{onTable ? <TableCard card={card} seed={`hand${id}`} {...press} /> : <CardStamp card={card} large {...press} />}</li>
+  }
+  return (
+    <div data-deck-stats="" className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+      {/* One column scrolls as a whole; at two columns the panel never grows past the window, and each column (the hand,
+          the draw odds) scrolls inside it. */}
+      <div className="grid items-start gap-x-10 gap-y-10 pb-4 @3xl:h-full @3xl:grid-cols-[2fr_1fr] @3xl:grid-rows-[minmax(0,1fr)] @3xl:pb-0">
+        <section
+          aria-label={labels.openingHand}
+          className="flex min-w-0 flex-col gap-4 @3xl:-m-1 @3xl:max-h-full @3xl:overflow-y-auto @3xl:overscroll-contain @3xl:p-1 @3xl:pb-4"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={() => {
+                hand.newHand()
+                setPicked([])
+              }}
+            >
+              <ShuffleIcon aria-hidden="true" />
+              {labels.newHand}
+            </Button>
+            <Button
+              disabled={hand.mulliganed || picked.length === 0}
+              onClick={() => {
+                hand.mulligan(picked)
+                setPicked([])
+              }}
+            >
+              <RefreshCwIcon aria-hidden="true" />
+              {hand.mulliganed ? labels.mulliganUsed : labels.mulligan(picked.length)}
+            </Button>
+            {/* Who goes first sets the runes on turn 1: the player on the draw channels one more. One of two, so a switch,
+                short enough to share the line with the hand's keys on a phone. */}
+            <SegmentedControl
+              aria-label={labels.turnOrder}
+              value={onTheDraw ? "draw" : "first"}
+              onValueChange={(v) => setOnTheDraw(v === "draw")}
+              className="ml-auto"
+            >
+              <SegmentedControlItem value="first" title={labels.goingFirst}>
+                {labels.goingFirstShort}
+              </SegmentedControlItem>
+              <SegmentedControlItem value="draw" title={labels.onTheDraw}>
+                {labels.onTheDrawShort}
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+          {onTable ? (
+            // Turn 1 on the table: the card drawn, then the runes channelled, set down beside the hand.
+            <Playmat label={labels.handOnTable} close>
+              <div className="flex flex-col gap-5">
+                <MatZone label={labels.openingHand} lie="apart" deal>
+                  {hand.hand.map(handCard)}
+                </MatZone>
+                <MatZone label={labels.firstTurn} lie="apart">
+                  {[...hand.library.slice(0, draws), ...firstRunes].map(({ id, card }) => (
+                    <li key={id}>
+                      <TableCard card={card} seed={`turn${id}`} />
+                    </li>
+                  ))}
+                </MatZone>
+              </div>
+            </Playmat>
+          ) : (
+            // data-sample-hand: a larger check, and a picked card rising out of the hand (globals.css). The top padding
+            // keeps a risen card inside the panel.
+            <ul aria-label={labels.openingHand} data-sample-hand="" className="grid grid-cols-2 gap-3 pt-3 @md:grid-cols-4">
+              {hand.hand.map(handCard)}
+            </ul>
+          )}
+          <p data-stats-about="">
+            {hand.mulliganed
+              ? labels.mulliganedToBottom(hand.bottom.map((c) => baseName(c.card.name)))
+              : labels.pickToMulligan}
+          </p>
+          {/* Turn 1: the card(s) drawn off the top of the deck after the hand (and any mulligan), then the runes
+              channelled, each half a hand card wide: a supporting row under the hand. Keyed by card, so a mulligan or a
+              new hand deals them in again (data-turn-one, globals.css). */}
+          {!onTable && <section aria-label={labels.firstTurn} className="flex flex-col gap-2">
+            <h4 data-deck-label="">{labels.firstTurn}</h4>
+            <ul aria-label={labels.firstTurn} data-turn-one="" className="grid grid-cols-4 gap-3 @md:grid-cols-8">
+              {hand.library.slice(0, draws).map(({ id, card }) => (
+                <li key={id} data-turn-art="" title={card.name}>
+                  <CardArt src={card.imageUrl} size={112} preview={LARGE_PREVIEW} zoom={false} className="h-auto w-full" />
+                  <span className="sr-only">{labels.drawnCard(card.name)}</span>
+                </li>
+              ))}
+              {firstRunes.map(({ id, card }) => (
+                <li key={id} data-turn-art="" title={card.name}>
+                  <CardArt src={card.imageUrl} size={112} preview={LARGE_PREVIEW} zoom={false} className="h-auto w-full" />
+                  <span className="sr-only">{card.name}</span>
+                </li>
+              ))}
+            </ul>
+          </section>}
+        </section>
+        <section
+          aria-label={labels.drawOddsTitle}
+          className="flex min-w-0 flex-col gap-5 @3xl:-m-1 @3xl:max-h-full @3xl:overflow-y-auto @3xl:overscroll-contain @3xl:p-1 @3xl:pb-4"
+        >
+          {/* The title and the switch share a line; the switch wraps under the title only where the panel is too narrow. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 data-stats-title="">{labels.drawOddsTitle}</h3>
+            <div role="group" aria-label={labels.oddsFor} className="flex gap-1">
+              {(["hand", "game"] as const).map((v) => (
+                <Button key={v} size="sm" variant={oddsFor === v ? "primary" : "default"} aria-pressed={oddsFor === v} onClick={() => setOddsFor(v)}>
+                  {v === "hand" ? labels.oddsThisHand : labels.oddsAnyGame}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <Copies label={labels.drawsPerTurn} value={draws} onValueChange={setDraws} min={1} max={MAX_DRAWS_PER_TURN} />
+            {oddsFor === "game" && <Copies label={labels.seeByTurn} value={byTurn} onValueChange={setByTurn} min={1} max={10} />}
+          </div>
+          {oddsFor === "game" ? (
+            <FreshOdds main={main} turn={byTurn} draws={draws} />
+          ) : (
+            <OddsTable
+              label={labels.drawOdds}
+              head="Card"
+              rowPreview
+              columns={TURNS.map(labels.byTurn)}
+              rows={odds.map((o) => ({
+                key: o.card._id,
+                label: (
+                  <NameWithColours name={`${baseName(o.card.name)} ×${o.copies}`} card={o.card} />
+                ),
+                cells: o.chances.map(percent),
+              }))}
+            />
+          )}
+          {runeTotal > 0 && (
+            <OddsTable
+              label={labels.expectedRunes}
+              head="Rune"
+              columns={TURNS.map(labels.byTurn)}
+              rows={runeLines.map((lines) => {
+                const copies = lines.reduce((sum, l) => sum + l.quantity, 0)
+                return {
+                  key: lines[0].card._id,
+                  label: <NameWithColours name={`${baseName(lines[0].card.name)} ×${copies}`} card={lines[0].card} />,
+                  cells: TURNS.map((t) => one(expectedRunes(runeTotal, copies, runesBy(t, onTheDraw)))),
+                }
+              })}
+            />
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/** Deck | Stats | Sample hand, for the builder's deck card and the viewer. "Deck", not "Cards": the builder's browser has a Cards tab. */
+const DECK_TABS = [
+  { value: "cards", label: "Deck" },
+  { value: "stats", label: "Stats" },
+  { value: "hand", label: "Sample hand" },
+] as const
+
+/** Puts the deck (and the sample hand) on the table, or back. Beside the tabs: it holds across them. */
+function TableToggle({ pane }: { pane: ReturnType<typeof useDeckPaneView> }) {
+  return (
+    <Tip label={labels.onTheTable}>
+      <Button
+        size="icon-sm"
+        variant={pane.onTable ? "primary" : "default"}
+        aria-pressed={pane.onTable}
+        aria-label={labels.onTheTable}
+        onClick={() => pane.setOnTable(!pane.onTable)}
+      >
+        <GalleryHorizontalEndIcon aria-hidden="true" />
+      </Button>
+    </Tip>
+  )
+}
+
+function DeckTabList() {
+  return (
+    <TabsList aria-label={labels.deckTabs}>
+      {DECK_TABS.map((t) => (
+        <TabsTab key={t.value} value={t.value}>
+          {t.label}
+        </TabsTab>
+      ))}
+    </TabsList>
+  )
+}
+
 /** The builder, started from the saved deck (or empty for a new one). */
 function DeckBuilder({ deck }: { deck?: Deck }) {
   const draft = useDeckDraft(deck)
+  const pane = useDeckPaneView()
   const router = useRouter()
   const [reviewing, setReviewing] = useState(false)
   return (
@@ -1221,12 +1867,27 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
           </CardContent>
         </Card>
         <Card className="min-h-0">
-          <CardHeader>
-            <CardTitle>{labels.deckCards}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col">
-            <DeckPane draft={draft} />
-          </CardContent>
+          {/* contents: the tabs wrap the card's header and body without boxing them, so the card lays them out as before. */}
+          <Tabs defaultValue="cards" className="contents">
+            <CardHeader>
+              <CardTitle>{labels.deckCards}</CardTitle>
+              <CardAction className="flex items-center gap-2">
+                <DeckTabList />
+                <TableToggle pane={pane} />
+              </CardAction>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+              <TabsPanel value="cards" className="flex min-h-0 flex-1 flex-col">
+                <DeckPane draft={draft} pane={pane} />
+              </TabsPanel>
+              <TabsPanel value="stats" className="flex min-h-0 flex-1 flex-col">
+                <DeckStats draft={draft} />
+              </TabsPanel>
+              <TabsPanel value="hand" className="flex min-h-0 flex-1 flex-col">
+                <SampleHand draft={draft} onTable={pane.onTable} />
+              </TabsPanel>
+            </CardContent>
+          </Tabs>
         </Card>
       </div>
     </>
@@ -1266,7 +1927,8 @@ function DeckViewer({ deck, title, open, onOpenChange }: { deck: Deck; title: st
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <Tip label="View">
-        <DialogTrigger render={<Button size="icon-sm" variant="primary" aria-label={labels.viewDeck(title)} />}>
+        {/* A phone opens the viewer by tapping the row, which leaves the row's actions room. */}
+        <DialogTrigger render={<Button size="icon-sm" variant="primary" className="max-sm:hidden" aria-label={labels.viewDeck(title)} />}>
           <EyeIcon aria-hidden="true" />
         </DialogTrigger>
       </Tip>
@@ -1281,7 +1943,9 @@ function DeckViewer({ deck, title, open, onOpenChange }: { deck: Deck; title: st
 
 function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const draft = useDeckDraft(deck)
-  // On a phone the deck's actions are icons (named by tooltips), so the title keeps the line beside them.
+  const pane = useDeckPaneView()
+  const [tab, setTab] = useState("cards")
+  // On a phone the deck's actions are icons (named by tooltips) at the end of the tab row, leaving the title its own line.
   const roomy = useMinWidth(640)
   const edit = (
     <Button size={roomy ? "sm" : "icon-lg"} aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
@@ -1289,24 +1953,51 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
       {roomy && "Edit deck"}
     </Button>
   )
+  const actions = (
+    <>
+      <ExportDialog title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
+      {roomy ? edit : <Tip label="Edit deck">{edit}</Tip>}
+    </>
+  )
   return (
     // data-deck-viewer: the viewer's larger counts and tags (globals.css).
     <div data-deck-viewer="" className="flex min-h-0 flex-1 flex-col gap-4">
-      {/* The header keeps clear of the corner close key; the title and the deck's actions share its line, and the
-          description runs the full width beneath. */}
-      <DialogHeader>
-        <div className="flex items-start gap-3">
-          <DialogTitle className="min-w-0 flex-1">{title}</DialogTitle>
-          {/* Level with the close key: a phone's 40px key from 16px down, the 28px key from 14px elsewhere. */}
-          <div className="-mt-0.5 flex shrink-0 gap-2 sm:-mt-1.5">
-            <ExportDialog title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
-            {roomy ? edit : <Tip label="Edit deck">{edit}</Tip>}
+      {/* The header keeps clear of the corner close key; on a wide window the title and the deck's actions share its
+          line. The tabs start a line of their own under the title's left edge, the description beside them only with the
+          deck showing: it's about changing cards. */}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as string)} className="contents">
+        <DialogHeader>
+          <div className="flex items-start gap-3">
+            {/* data-deck-title: the page title's display face, and its offset level with the actions (globals.css). */}
+            <DialogTitle data-deck-title="" className="min-w-0 flex-1">
+              {title}
+            </DialogTitle>
+            {/* Level with the 28px close key, from 14px down. */}
+            {roomy && <div className="-mt-1.5 flex shrink-0 gap-2">{actions}</div>}
           </div>
-        </div>
-        <DialogDescription>Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.</DialogDescription>
-      </DialogHeader>
-      <ErrorAlert message={draft.error} />
-      <DeckPane draft={draft} viewOnly />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3">
+            <DeckTabList />
+            <TableToggle pane={pane} />
+            {tab === "cards" && (
+              // A phone has no room for it beside the cards; screen readers still get it.
+              <DialogDescription className="max-sm:sr-only">
+                Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.
+              </DialogDescription>
+            )}
+            {!roomy && <div className="ml-auto flex shrink-0 gap-2">{actions}</div>}
+          </div>
+        </DialogHeader>
+        <ErrorAlert message={draft.error} />
+        <TabsPanel value="cards" className="flex min-h-0 flex-1 flex-col">
+          <DeckPane draft={draft} pane={pane} viewOnly />
+        </TabsPanel>
+        <TabsPanel value="stats" className="flex min-h-0 flex-1 flex-col">
+          <DeckStats draft={draft} viewOnly />
+        </TabsPanel>
+        <TabsPanel value="hand" className="flex min-h-0 flex-1 flex-col">
+          <SampleHand draft={draft} onTable={pane.onTable} />
+        </TabsPanel>
+      </Tabs>
     </div>
   )
 }
@@ -1524,10 +2215,12 @@ function MyDecks() {
         <CardTitle>{labels.myDecks}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {/* data-labels="sr": on a phone the colours and tags speak for themselves, so their column names go to screen
+            readers only and the row's actions fit beside them, two lines in all (globals.css). */}
         {decks.length === 0 ? (
           <EmptyNote>{loading ? "Loading…" : "No decks yet. Build one, or import a list."}</EmptyNote>
         ) : (
-          <Table aria-label={labels.myDecks} data-flow="">
+          <Table aria-label={labels.myDecks} data-flow="" data-labels="sr">
             <TableHeader>
               <TableRow>
                 <TableHead>Deck</TableHead>

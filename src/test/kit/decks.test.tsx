@@ -428,6 +428,97 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.queryByRole("list", { name: "Main deck: Gear" })).toBeNull()
   })
 
+  test("the Stats tab counts the main deck's copies and keeps the deck's filters when switching back", async () => {
+    queries["catalog:list"] = [legend, champion, { ...unit, energy: 2 }, rune]
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
+    await user.click(screen.getByRole("button", { name: labels.groupByType }))
+    await user.click(screen.getByRole("tab", { name: "Stats" }))
+    // By topic, each metric's main deck beside the (empty, in the builder) sideboard.
+    const costs = screen.getByRole("region", { name: labels.statsCosts })
+    expect(within(costs).getByRole("group", { name: `${labels.energyCurve}: Main deck` })).toBeTruthy()
+    expect(within(costs).getByRole("group", { name: `${labels.energyCurve}: Sideboard` }).textContent).toContain(labels.noStatsYet)
+    // The card mix is a table: a row per type, a column per zone.
+    const types = screen.getByRole("table", { name: labels.cardTypes })
+    expect(within(types).getByRole("row", { name: /Units/ }).textContent).toContain("100%")
+    await user.click(screen.getByRole("tab", { name: "Deck" }))
+    expect(screen.getByRole("button", { name: labels.groupByType }).getAttribute("aria-pressed")).toBe("true")
+  })
+
+  test("on the table, the viewer lays the deck out in zones and the hand on the mat", async () => {
+    queries["decks:mine"] = [
+      {
+        _id: "d1", ownerId: "u1", name: "Exile", updatedAt: Date.UTC(2026, 10, 3),
+        cards: [
+          { cardId: "c9", quantity: 1, zone: "legend", status: "available", card: legend },
+          { cardId: "c6", quantity: 3, zone: "main", status: "available", card: unit },
+          { cardId: "c5", quantity: 12, zone: "rune", status: "available", card: rune },
+        ],
+      },
+    ]
+    const user = userEvent.setup()
+    render(<DecksPage />)
+    await user.click(screen.getByRole("button", { name: labels.viewDeck("Exile") }))
+    await user.click(screen.getByRole("button", { name: labels.onTheTable }))
+    const mat = screen.getByRole("region", { name: labels.deckOnTable })
+    // The grid's own views step aside; an empty sideboard isn't printed on the mat.
+    expect(screen.queryByRole("button", { name: labels.deckAsList })).toBeNull()
+    expect(within(mat).queryByRole("region", { name: "Sideboard" })).toBeNull()
+    // Every copy lies on the table as a card of its own, in one run: three of the unit, twelve runes.
+    const main = within(mat).getByRole("list", { name: "Main deck" })
+    expect(main.querySelectorAll("[data-copy]")).toHaveLength(3)
+    expect(within(mat).getByRole("list", { name: "Runes" }).querySelectorAll("[data-copy]")).toHaveLength(12)
+    // A filter takes cards off the mat but leaves them in place for its measuring: the cards keep their size.
+    await user.type(within(screen.getByRole("dialog", { name: "Exile" })).getByPlaceholderText(labels.searchDeck), "Rune")
+    expect(main.querySelector("li")!.hasAttribute("data-off")).toBe(true)
+    await user.clear(within(screen.getByRole("dialog", { name: "Exile" })).getByPlaceholderText(labels.searchDeck))
+    expect(main.querySelector("li")!.hasAttribute("data-off")).toBe(false)
+    // The table is only to look at: a card names itself and its copies but isn't a button, and there's no picking.
+    expect(within(main).getByRole("img", { name: "3 × Calm Unit: Available" })).toBeTruthy()
+    expect(within(mat).queryByRole("button")).toBeNull()
+    // Nor does anything pop up over it under the pointer.
+    expect(main.querySelector<HTMLElement>("[data-slot='card-art']")!.dataset.preview).toBe("none")
+    expect(screen.queryByRole("button", { name: labels.selectCards })).toBeNull()
+    // The mode holds across tabs: the sample hand is dealt onto the mat.
+    await user.click(screen.getByRole("tab", { name: "Sample hand" }))
+    const hand = within(screen.getByRole("region", { name: labels.handOnTable })).getByRole("list", { name: labels.openingHand })
+    expect(within(hand).getAllByRole("button", { name: labels.pickForMulligan("Calm Unit") })).toHaveLength(3)
+  })
+
+  test("the Sample hand tab deals the main deck and mulligans a picked card once", async () => {
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
+    await user.click(screen.getByRole("tab", { name: "Runes" }))
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Rune", "runes") }))
+    await user.click(screen.getByRole("tab", { name: "Sample hand" }))
+    // Two runes on turn 1 going first, three on the draw.
+    // Turn 1: the card drawn after the hand (none left here: all three are in hand), then the runes.
+    const runes = screen.getByRole("list", { name: labels.firstTurn })
+    expect(within(runes).getAllByText("Calm Rune")).toHaveLength(2)
+    await user.click(screen.getByRole("radio", { name: labels.onTheDrawShort }))
+    expect(within(runes).getAllByText("Calm Rune")).toHaveLength(3)
+    // Three copies in the deck: all three in hand, none left to draw.
+    const hand = screen.getByRole("list", { name: labels.openingHand })
+    expect(within(hand).getAllByRole("listitem")).toHaveLength(3)
+    expect(screen.getByRole("button", { name: labels.mulligan(0) }).hasAttribute("disabled")).toBe(true)
+    await user.click(within(hand).getAllByRole("button", { name: labels.pickForMulligan("Calm Unit") })[0])
+    await user.click(screen.getByRole("button", { name: labels.mulligan(1) }))
+    expect(screen.getByRole("button", { name: labels.mulliganUsed }).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByText(labels.mulliganedToBottom(["Calm Unit"]))).toBeTruthy()
+    expect(screen.getByRole("table", { name: labels.drawOdds })).toBeTruthy()
+    // Any game: from a fresh shuffle, a three-card deck always opens with its card.
+    await user.click(screen.getByRole("button", { name: labels.oddsAnyGame }))
+    const fresh = screen.getByRole("table", { name: labels.freshShuffle })
+    // Grouped by copies: one row for the 3-ofs, listing their cards.
+    const threes = within(fresh).getByRole("row", { name: new RegExp(labels.copiesEach(3, 1)) })
+    expect(threes.textContent).toContain("Calm Unit")
+    expect(threes.textContent).toContain("100%")
+  })
+
   test("the deck is searched by name and filtered by the legend's colours", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
