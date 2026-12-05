@@ -981,7 +981,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
             {matZone("Legend and champion", ["legend", "champion"], "apart")}
             {matZone("Battlefields", ["battlefield"], "field")}
           </div>
-          {matZone("Main deck", ["main"], "chain")}
+          {matZone("Main deck", ["main"], "grouped")}
         </div>
         <div className="flex min-w-0 flex-none flex-col gap-[calc(var(--card)*0.18)]">
           {matZone("Sideboard", ["side"], "chain", 5)}

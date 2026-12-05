@@ -1286,6 +1286,12 @@ td [data-slot="item"] {
   --step: calc(var(--pile) * (0.44 - 0.2 * var(--squeeze, 0)));
   --copy-step: calc(var(--pile) * (0.3 - 0.14 * var(--squeeze, 0)));
 }
+/* The main deck as a player sets it out: a card's copies squared up close on each other, each card's run then set a
+   little apart from the next, so the top copy of each shows more of its art. Tightens as the chain does. */
+[data-mat-zone="grouped"] {
+  --step: calc(var(--pile) * (0.52 - 0.18 * var(--squeeze, 0)));
+  --copy-step: calc(var(--pile) * (0.14 - 0.05 * var(--squeeze, 0)));
+}
 [data-mat-zone="tight"] {
   --step: calc(var(--pile) * (0.3 - 0.1 * var(--squeeze, 0)));
   --copy-step: calc(var(--pile) * (0.16 - 0.06 * var(--squeeze, 0)));

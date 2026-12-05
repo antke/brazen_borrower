@@ -116,7 +116,8 @@ export function Playmat({
 }
 
 /** A group of cards on the mat, unlabelled as on a real one (its name goes to screen readers). Give it `<li>`s. `lie`:
-    in a chain, each card over the one before (the main deck, the sideboard); a tighter chain (runes); a chain of
+    in a chain, each card over the one before (the sideboard); in a chain with each card's copies gathered close, so
+    the top copy shows more of its art (the main deck); a tighter chain (runes); a chain of
     battlefields on their side; or apart, side by side (the legend and champion, a hand). `deal`: the cards come in a
     beat apart, as dealt. `perRow`: a chain wraps after about that many cards, as a sideboard lies in rows of five. */
 export function MatZone({
@@ -127,7 +128,7 @@ export function MatZone({
   children,
 }: {
   label: string
-  lie?: "chain" | "tight" | "field" | "apart"
+  lie?: "chain" | "grouped" | "tight" | "field" | "apart"
   deal?: boolean
   perRow?: number
   children: ReactNode
