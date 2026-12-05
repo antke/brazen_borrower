@@ -103,7 +103,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { SegmentedControl, SegmentedControlItem } from "@/kits/keyframery/ui/segmented-control"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Textarea } from "@/kits/keyframery/ui/textarea"
-import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape } from "./cards"
+import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape, useBump } from "./cards"
 import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, Tip } from "./fields"
 import { FloatingActions, FloatingActionsRoom, PageHeader, SignIn } from "./shell"
 import { MatZone, Playmat, TableCard } from "./table"
@@ -1845,12 +1845,57 @@ function DeckTabList() {
   )
 }
 
+type BuilderSide = "browse" | "deck"
+
+/** Below lg the builder shows one side at a time, the cards to add or the deck, switched by a key that stays at the top
+    of the window. The deck's key counts its cards and the count swells as one goes in (data-bump, globals.css), so an
+    add reads without leaving the cards. Each side keeps its own scroll, so a look at the deck doesn't lose the place. */
+function useBuilderSide() {
+  const [side, setSide] = useState<BuilderSide>("browse")
+  const anchor = useRef<HTMLDivElement>(null)
+  const scrolls = useRef<Record<BuilderSide, number>>({ browse: 0, deck: 0 })
+  const page = () => anchor.current?.closest("main")
+  useLayoutEffect(() => {
+    const main = page()
+    if (main) main.scrollTop = scrolls.current[side]
+  }, [side])
+  return {
+    side,
+    anchor,
+    show(next: BuilderSide) {
+      const main = page()
+      if (main) scrolls.current[side] = main.scrollTop
+      setSide(next)
+    },
+  }
+}
+
+function BuilderSwitch({ side, show, count }: { side: BuilderSide; show: (next: BuilderSide) => void; count: number }) {
+  const bump = useBump<HTMLSpanElement>(count)
+  return (
+    <SegmentedControl aria-label={labels.builderSide} value={side} onValueChange={(v) => show(v as BuilderSide)} className="w-full">
+      <SegmentedControlItem value="browse" className="flex-1">
+        {labels.builderBrowse}
+      </SegmentedControlItem>
+      <SegmentedControlItem value="deck" className="flex-1">
+        <span ref={bump} className="flex items-center gap-2">
+          {labels.builderDeck}
+          <Badge data-count="">
+            <Roll text={String(count)} />
+          </Badge>
+        </span>
+      </SegmentedControlItem>
+    </SegmentedControl>
+  )
+}
+
 /** The builder, started from the saved deck (or empty for a new one). */
 function DeckBuilder({ deck }: { deck?: Deck }) {
   const draft = useDeckDraft(deck)
   const pane = useDeckPaneView()
   const router = useRouter()
   const [reviewing, setReviewing] = useState(false)
+  const { side, anchor, show } = useBuilderSide()
   return (
     <>
       <PageHeader
@@ -1886,16 +1931,22 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
         }
       />
       <ErrorAlert message={draft.error} />
+      {/* Below lg, one side at a time under the switch (useBuilderSide); the column lets the switch stick to the top while
+          either side scrolls. From lg up the column steps aside (contents) and both sides show. */}
+      <div ref={anchor} className="flex min-w-0 flex-col gap-4 lg:contents">
+        <div className="sticky top-0 z-30 lg:hidden">
+          <BuilderSwitch side={side} show={show} count={draft.lines.reduce((sum, l) => sum + l.quantity, 0)} />
+        </div>
       {/* From lg up, browsing takes two thirds of the window and the deck one: they share its leftover height,
-          browsing scrolls inside, and the deck's small stamps are sized to show whole. On smaller screens they stack. */}
+          browsing scrolls inside, and the deck's small stamps are sized to show whole. */}
       {/* minmax(0,1fr): on a phone the column is the screen's width, not the widest thing in it (the browse tabs scroll instead). */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:min-h-0 lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)]">
-        <Card className="min-h-0">
+        <Card className={cn("min-h-0", side !== "browse" && "max-lg:hidden")}>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <Browser draft={draft} />
           </CardContent>
         </Card>
-        <Card className="min-h-0">
+        <Card className={cn("min-h-0", side !== "deck" && "max-lg:hidden")}>
           {/* contents: the tabs wrap the card's header and body without boxing them, so the card lays them out as before. */}
           <Tabs defaultValue="cards" className="contents">
             <CardHeader>
@@ -1918,6 +1969,7 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
             </CardContent>
           </Tabs>
         </Card>
+      </div>
       </div>
       <FloatingActionsRoom />
     </>

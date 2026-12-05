@@ -146,7 +146,7 @@ export function PageHeader({
         />
       ) : (
         <div className="flex min-w-0 items-center gap-2">
-          <h1 data-slot="page-title" className="text-3xl leading-tight text-balance sm:text-4xl">
+          <h1 data-slot="page-title" className="text-2xl leading-tight text-balance sm:text-4xl">
             {title}
           </h1>
           {rename && (

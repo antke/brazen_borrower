@@ -58,7 +58,7 @@ const PREVIEW = 216
 
 /** Marks the element with data-bump="up" or "down" each time `count` rises or falls, so it plays the kit's bump once
     (globals.css): a card reacts to a copy going in or out, not just its number. */
-function useBump<T extends HTMLElement>(count: number | undefined) {
+export function useBump<T extends HTMLElement>(count: number | undefined) {
   const ref = useRef<T>(null)
   const last = useRef(count)
   useEffect(() => {
