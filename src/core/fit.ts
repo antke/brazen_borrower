@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react"
 
 /** A card's width over its height: portrait cards, and battlefields on their side. */
 export const PORTRAIT = 744 / 1039
@@ -61,4 +61,24 @@ export function useMinWidth(minWidth: number) {
     () => typeof window.matchMedia === "function" && window.matchMedia(query).matches,
     () => false
   )
+}
+
+/** The tallest a card may be in a deck panel `width` × `height`: as tall as a full deck's cards fit there, laid out as
+    the viewer lays them (the legend's column, a main deck of 40 and a sideboard of 10, a card per copy). So a short deck,
+    a filter that leaves a few cards, or a sample hand never shows cards larger than a full deck's. */
+export function fullDeckCardHeight(width: number, height: number) {
+  const [gap, subGap, sectionGap] = [8, 16, 40]
+  const section = (count: number) => ({ count, ratio: PORTRAIT, extra: sectionGap - subGap })
+  return fitCards([{ count: 1, ratio: PORTRAIT }, section(40), section(10)], width, height, gap, subGap).cardHeight
+}
+
+/** An element's content box, kept up to date as it resizes; 0 × 0 until measured. */
+export function useBoxSize(ref: RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }))
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [ref])
+  return box
 }

@@ -30,8 +30,8 @@ import {
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { LANDSCAPE, PORTRAIT, fitCards, fitLines, useMinWidth } from "@/core/fit"
+import { Fragment, useLayoutEffect, useRef, useState } from "react"
+import { LANDSCAPE, PORTRAIT, fitCards, fitLines, fullDeckCardHeight, useBoxSize, useMinWidth } from "@/core/fit"
 import { deckStats, type DeckStats as DeckStatsOf } from "@/core/deck-stats"
 import { HAND_SIZE, MAX_DRAWS_PER_TURN, MULLIGAN_MAX, TURNS, chanceToDraw, drawOdds, expectedRunes, runesBy, useSampleHand } from "@/core/sample-hand"
 import { formatDate } from "@/core/format"
@@ -98,7 +98,6 @@ import {
   DialogTrigger,
 } from "@/kits/keyframery/ui/dialog"
 import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
-import { Input } from "@/kits/keyframery/ui/input"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
 import { SegmentedControl, SegmentedControlItem } from "@/kits/keyframery/ui/segmented-control"
@@ -106,7 +105,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Textarea } from "@/kits/keyframery/ui/textarea"
 import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape } from "./cards"
 import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, Tip } from "./fields"
-import { PageHeader, SignIn } from "./shell"
+import { FloatingActions, FloatingActionsRoom, PageHeader, SignIn } from "./shell"
 import { MatZone, Playmat, TableCard } from "./table"
 
 const zoneLabel = (zone: DeckZone) => ZONES.find((z) => z.zone === zone)!.label.toLowerCase()
@@ -149,17 +148,17 @@ function Filters({ draft }: { draft: DeckDraft }) {
         {draft.domainChoices.map((d) => {
           const on = filters.domains.includes(d)
           return (
-            <Button
-              key={d}
-              size="sm"
-              variant={on ? "primary" : "default"}
-              aria-pressed={on}
-              aria-label={labels.filterColour(d)}
-              onClick={() => setFilters({ domains: on ? filters.domains.filter((x) => x !== d) : [...filters.domains, d] })}
-            >
-              <DomainIcon domain={d} />
-              {d}
-            </Button>
+            <Tip key={d} label={d}>
+              <Button
+                size="icon-sm"
+                variant={on ? "primary" : "default"}
+                aria-pressed={on}
+                aria-label={labels.filterColour(d)}
+                onClick={() => setFilters({ domains: on ? filters.domains.filter((x) => x !== d) : [...filters.domains, d] })}
+              >
+                <DomainIcon domain={d} />
+              </Button>
+            </Tip>
           )
         })}
         <Button size="sm" variant={filters.owned ? "primary" : "default"} aria-pressed={filters.owned} onClick={() => setFilters({ owned: !filters.owned })}>
@@ -241,7 +240,7 @@ function ImportDialog({ draft }: { draft: DeckDraft }) {
       <Dialog open={open} onOpenChange={(next: boolean) => (next ? setOpen(true) : close())}>
         <DialogTrigger render={<Button />}>
           <ClipboardPasteIcon aria-hidden="true" />
-          {labels.importDeck}
+          <span className="max-lg:sr-only">{labels.importDeck}</span>
         </DialogTrigger>
         <DialogBackdrop />
         <DialogContent className="flex flex-col [--dialog-width:36rem]">
@@ -1130,7 +1129,14 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
       ) : fitted ? (
         <FitDeck lead={fitLead} sections={fitSections} list={list} lines={view === "list"} />
       ) : (
-        <div className="relative -m-1 mt-2 flex min-h-0 flex-col gap-7 overflow-y-auto overscroll-contain p-1 lg:flex-1">
+        // Scrolls inside only where it has a height (the viewer's dialog, the builder from lg up); below, a scroll box
+        // would catch swipes on the cards and keep the page from scrolling.
+        <div
+          className={cn(
+            "relative -m-1 mt-2 flex min-h-0 flex-col gap-7 p-1 lg:flex-1",
+            viewOnly ? "overflow-y-auto overscroll-contain" : "lg:overflow-y-auto lg:overscroll-contain"
+          )}
+        >
           {SECTIONS.map(section)}
         </div>
       )}
@@ -1171,12 +1177,7 @@ function FitDeck({
   lines: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }))
-    observer.observe(ref.current!)
-    return () => observer.disconnect()
-  }, [])
+  const box = useBoxSize(ref)
   const { legend, runes, battlefields } = lead
   // A list line's height, read from the page once one shows (the kit sets it); 64px until then.
   const [lineHeight, setLineHeight] = useState(64)
@@ -1220,8 +1221,8 @@ function FitDeck({
       s.subs.map((sub, j) => ({ count: sub.groups.length, ratio: PORTRAIT, extra: j === 0 && (i > 0 || hasLead) ? sectionGap - subGap : 0 }))
     ),
   ]
-  // 440px tall is about a card in hand: a filter that leaves one or two cards shows them that size, not screen-high.
-  const sized = fitCards(groups, width, cardsHeight, gap, subGap, 440)
+  // No larger than a full deck's cards here: a short deck or a filter that leaves a few cards shows them that size too.
+  const sized = fitCards(groups, width, cardsHeight, gap, subGap, fullDeckCardHeight(width, cardsHeight))
   // 17.5rem keeps a one-row line's name readable beside its colours, count, tags and edit key.
   const lined = fitLines(groups, width, Math.floor((cardsHeight + gap) / (lineHeight + gap)), gap, subGap, 280)
   const { rows, cardHeight: h } = lines ? { rows: lined.rows, cardHeight: lined.columnWidth } : sized
@@ -1643,7 +1644,7 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
     return <li key={id}>{onTable ? <TableCard card={card} seed={`hand${id}`} {...press} /> : <CardStamp card={card} large {...press} />}</li>
   }
   return (
-    <div data-deck-stats="" className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+    <DeckCardCap className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
       {/* One column scrolls as a whole; at two columns the panel never grows past the window, and each column (the hand,
           the draw odds) scrolls inside it. */}
       <div className="grid items-start gap-x-10 gap-y-10 pb-4 @3xl:h-full @3xl:grid-cols-[2fr_1fr] @3xl:grid-rows-[minmax(0,1fr)] @3xl:pb-0">
@@ -1706,7 +1707,7 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
           ) : (
             // data-sample-hand: a larger check, and a picked card rising out of the hand (globals.css). The top padding
             // keeps a risen card inside the panel.
-            <ul aria-label={labels.openingHand} data-sample-hand="" className="grid grid-cols-2 gap-3 pt-3 @md:grid-cols-4">
+            <ul aria-label={labels.openingHand} data-sample-hand="" className="grid grid-cols-[repeat(4,minmax(0,var(--deck-card,6.5rem)))] gap-3 pt-3">
               {hand.hand.map(handCard)}
             </ul>
           )}
@@ -1720,7 +1721,7 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
               new hand deals them in again (data-turn-one, globals.css). */}
           {!onTable && <section aria-label={labels.firstTurn} className="flex flex-col gap-2">
             <h4 data-deck-label="">{labels.firstTurn}</h4>
-            <ul aria-label={labels.firstTurn} data-turn-one="" className="grid grid-cols-4 gap-3 @md:grid-cols-8">
+            <ul aria-label={labels.firstTurn} data-turn-one="" className="grid grid-cols-[repeat(4,minmax(0,calc(var(--deck-card,6.5rem)/2)))] gap-3">
               {hand.library.slice(0, draws).map(({ id, card }) => (
                 <li key={id} data-turn-art="" title={card.name}>
                   <CardArt src={card.imageUrl} size={112} preview={LARGE_PREVIEW} zoom={false} className="h-auto w-full" />
@@ -1789,6 +1790,21 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
           )}
         </section>
       </div>
+    </DeckCardCap>
+  )
+}
+
+/** A deck panel whose cards stay no larger than a full deck's would in it (--deck-card, a card's width), as the
+    viewer's whole-deck view sizes them. Only from lg up, where the panel has a height of its own; below, the page
+    scrolls and the 6.5rem default holds. */
+function DeckCardCap({ className, children }: { className: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const box = useBoxSize(ref)
+  // Never under the builder's smallest deck card (5.25rem), which its narrow deck panel would otherwise go below.
+  const cap = useMinWidth(1024) && box.height > 0 ? Math.max(84, fullDeckCardHeight(box.width, box.height) * PORTRAIT) : 0
+  return (
+    <div ref={ref} data-deck-stats="" className={className} style={cap ? ({ "--deck-card": `${cap}px` } as React.CSSProperties) : undefined}>
+      {children}
     </div>
   )
 }
@@ -1839,10 +1855,14 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
     <>
       <PageHeader
         title={draft.title}
+        rename={{ label: labels.renameDeck, value: draft.name, onChange: draft.setName }}
         actions={
-          <div className="flex gap-2">
+          <FloatingActions>
             <ImportDialog draft={draft} />
-            <Button render={<Link href="/decks" />}>Cancel</Button>
+            <Button render={<Link href="/decks" />}>
+              <XIcon aria-hidden="true" className="lg:hidden" />
+              <span className="max-lg:sr-only">Cancel</span>
+            </Button>
             {/* Straight to saving only when every copy is available and within the collection; otherwise a look over first. */}
             <Button
               variant="primary"
@@ -1862,22 +1882,15 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
                 }}
               />
             )}
-          </div>
+          </FloatingActions>
         }
       />
-      <Field className="max-w-sm">
-        <FieldLabel>{labels.deckName}</FieldLabel>
-        <Input value={draft.name} onValueChange={draft.setName} placeholder={draft.title} />
-      </Field>
       <ErrorAlert message={draft.error} />
       {/* From lg up, browsing takes two thirds of the window and the deck one: they share its leftover height,
           browsing scrolls inside, and the deck's small stamps are sized to show whole. On smaller screens they stack. */}
       {/* minmax(0,1fr): on a phone the column is the screen's width, not the widest thing in it (the browse tabs scroll instead). */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:min-h-0 lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)]">
         <Card className="min-h-0">
-          <CardHeader>
-            <CardTitle>{labels.browseDeckCards}</CardTitle>
-          </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col">
             <Browser draft={draft} />
           </CardContent>
@@ -1906,6 +1919,7 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
           </Tabs>
         </Card>
       </div>
+      <FloatingActionsRoom />
     </>
   )
 }

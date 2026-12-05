@@ -62,6 +62,7 @@ export const labels = {
   copyLink: "Copy link",
   newDeck: "New deck",
   deckName: "Deck name",
+  renameDeck: "Rename deck",
   browseDeckCards: "Browse cards",
   searchDeckCards: "Search cards",
   filterColour: (colour: string) => `Only ${colour} cards`,

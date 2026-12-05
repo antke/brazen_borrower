@@ -1,17 +1,19 @@
 "use client"
 
 import { SignInButton, SignOutButton } from "@clerk/nextjs"
-import { LogInIcon, LogOutIcon, Moon, Sun } from "lucide-react"
+import { LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { labels } from "@/core/labels"
 import { onNotice } from "@/core/notices"
 import { useSession } from "@/core/people"
 import { toggleTheme } from "@/core/theme"
 import mark from "@/images/borrower_mark.png"
 import { Button } from "@/kits/keyframery/ui/button"
+import { Input } from "@/kits/keyframery/ui/input"
+import { Tip } from "./fields"
 import { ToastRegion, toast } from "@/kits/keyframery/ui/toast"
 
 const links = [
@@ -117,13 +119,57 @@ export function Shell({ children }: { children: ReactNode }) {
   )
 }
 
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+/** The page's title and its actions. With `rename`, a pencil beside the title turns it into a box to type a new name
+    in (empty shows the title as a hint); Enter, Escape or leaving the box puts the title back. */
+export function PageHeader({
+  title,
+  actions,
+  rename,
+}: {
+  title: string
+  actions?: ReactNode
+  rename?: { label: string; value: string; onChange: (value: string) => void }
+}) {
+  const [renaming, setRenaming] = useState(false)
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <h1 data-slot="page-title" className="text-3xl leading-tight text-balance sm:text-4xl">
-        {title}
-      </h1>
+      {renaming && rename ? (
+        <Input
+          autoFocus
+          aria-label={rename.label}
+          value={rename.value}
+          placeholder={title}
+          onValueChange={rename.onChange}
+          onBlur={() => setRenaming(false)}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setRenaming(false)}
+          className="max-w-sm"
+        />
+      ) : (
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 data-slot="page-title" className="text-3xl leading-tight text-balance sm:text-4xl">
+            {title}
+          </h1>
+          {rename && (
+            <Tip label={rename.label}>
+              <Button variant="ghost" size="icon" aria-label={rename.label} onClick={() => setRenaming(true)}>
+                <PencilIcon aria-hidden="true" />
+              </Button>
+            </Tip>
+          )}
+        </div>
+      )}
       {actions}
     </div>
   )
+}
+
+/** A page's main actions: on a phone they float in the bottom right corner, under the thumb, wherever the page is
+    scrolled; from lg up they sit where they're put (a PageHeader's actions). Pair with FloatingActionsRoom at the
+    page's end, so the last of the page can scroll out from under them. */
+export function FloatingActions({ children }: { children: ReactNode }) {
+  return <div className="flex gap-2 max-lg:fixed max-lg:right-4 max-lg:bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-40">{children}</div>
+}
+
+export function FloatingActionsRoom() {
+  return <div aria-hidden="true" className="h-10 lg:hidden" />
 }

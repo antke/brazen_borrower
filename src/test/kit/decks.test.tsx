@@ -143,7 +143,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     await user.click(screen.getByRole("combobox", { name: labels.cardStatus }))
     await user.click(screen.getByRole("option", { name: "Posted" }))
     await user.click(screen.getByRole("button", { name: "Done" }))
-    await user.type(screen.getByLabelText(labels.deckName), "Exile")
+    await user.click(screen.getByRole("button", { name: labels.renameDeck }))
+    await user.type(screen.getByLabelText(labels.renameDeck), "Exile")
     await user.click(screen.getByRole("button", { name: labels.saveDeck }))
     // A posted copy isn't available, so the save stops to show it first; only the champion needs a look.
     const review = screen.getByRole("dialog", { name: labels.reviewSaveTitle })
@@ -186,7 +187,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     for (const tag of ["1 available", "1 posted", "1 lent"]) expect(within(stamp).getByTitle(tag)).toBeTruthy()
 
     // Saving checks again, as the card still isn't all available.
-    await user.type(screen.getByLabelText(labels.deckName), "Lent")
+    await user.click(screen.getByRole("button", { name: labels.renameDeck }))
+    await user.type(screen.getByLabelText(labels.renameDeck), "Lent")
     await user.click(screen.getByRole("button", { name: labels.saveDeck }))
     await user.click(within(screen.getByRole("dialog", { name: labels.reviewSaveTitle })).getByRole("button", { name: labels.saveDeck }))
     const { cards } = mutations["decks:save"].mock.calls[0][0]
@@ -268,7 +270,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     // Another copy of the card joins the printing already in the deck.
     await user.click(screen.getByRole("tab", { name: "Cards" }))
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
-    await user.type(screen.getByLabelText(labels.deckName), "Alt")
+    await user.click(screen.getByRole("button", { name: labels.renameDeck }))
+    await user.type(screen.getByLabelText(labels.renameDeck), "Alt")
     await user.click(screen.getByRole("button", { name: labels.saveDeck }))
     const { cards } = mutations["decks:save"].mock.calls[0][0]
     expect(cards).toContainEqual({ cardId: "c4", quantity: 3, zone: "main", status: "available" })
