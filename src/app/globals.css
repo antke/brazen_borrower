@@ -279,19 +279,19 @@ main > [data-slot="card"][data-tone="quiet"] {
   border-radius: 0;
 }
 
-/* On a phone a dialog is a bottom sheet: full width, risen from the bottom edge to just under the
-   app's title row, so the name and account stay in view. It is always that tall; what it holds
-   scrolls inside it (the dialog decides what), and it slides rather than unfolds. The backdrop
-   dims without blurring, so the title stays readable. */
+/* On a phone a dialog is a bottom sheet: full width, risen from the bottom edge as far as what it
+   holds needs, and never past the app's title row, so the name and account stay in view. Past that
+   what it holds scrolls inside it (the dialog decides what), and it slides rather than unfolds. The
+   backdrop dims without blurring, so the title stays readable. */
 @media (max-width: 639.98px) {
   [data-slot="dialog-content"] {
-    top: calc(env(safe-area-inset-top) + 4.25rem);
+    top: auto;
     right: 0;
     bottom: 0;
     left: 0;
     width: auto;
     height: auto;
-    max-height: none;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 4.25rem);
     margin: 0;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;

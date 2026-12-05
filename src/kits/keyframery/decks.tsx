@@ -1461,7 +1461,7 @@ function DeckStats({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean }
   const hasUnits = zones.some((z) => z.stats.types.find((t) => t.type === "Unit")!.copies > 0)
   return (
     // data-deck-stats: the charts' height and the sections' look (globals.css). Columns follow the pane, not the window.
-    <div data-deck-stats="" className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+    <div data-deck-stats="" className={panelScroll(viewOnly)}>
       <div className="flex flex-col gap-10 pb-4">
         {zones.some((z) => z.stats.unsynced) && <Note>{labels.costsNotSynced}</Note>}
         <StatsSection title={labels.statsCosts}>
@@ -1615,7 +1615,7 @@ function NameWithColours({ name, card }: { name: string; card: DraftLine["card"]
     two, and the runes channelled on turn 1 off the shuffled rune deck (two going first, three on the draw). Beside them,
     the odds of drawing each card still in the deck by the next turns and the runes to expect by then. The hand's
     controls lead the hand; the draws per turn head the odds, the only thing they change. */
-function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean }) {
+function SampleHand({ draft, onTable, viewOnly }: { draft: DeckDraft; onTable?: boolean; viewOnly?: boolean }) {
   const main = draft.lines.filter((l) => l.zone === "main")
   const runeDeck = draft.lines.filter((l) => l.zone === "rune")
   const hand = useSampleHand(main, runeDeck, (c) => c._id)
@@ -1644,7 +1644,7 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
     return <li key={id}>{onTable ? <TableCard card={card} seed={`hand${id}`} {...press} /> : <CardStamp card={card} large {...press} />}</li>
   }
   return (
-    <DeckCardCap className="@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
+    <DeckCardCap className={panelScroll(viewOnly)}>
       {/* One column scrolls as a whole; at two columns the panel never grows past the window, and each column (the hand,
           the draw odds) scrolls inside it. */}
       <div className="grid items-start gap-x-10 gap-y-10 pb-4 @3xl:h-full @3xl:grid-cols-[2fr_1fr] @3xl:grid-rows-[minmax(0,1fr)] @3xl:pb-0">
@@ -1660,7 +1660,8 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
               }}
             >
               <ShuffleIcon aria-hidden="true" />
-              {labels.newHand}
+              {/* Only the icon on a phone, so the mulligan key and the turn order still share its line. */}
+              <span className="max-sm:sr-only">{labels.newHand}</span>
             </Button>
             <Button
               disabled={hand.mulliganed || picked.length === 0}
@@ -1793,6 +1794,11 @@ function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean })
     </DeckCardCap>
   )
 }
+
+/** A deck panel's scrolling: inside the panel where it has a height (the viewer's dialog, the builder from lg up); below
+    that in the builder the page scrolls, as a scroll box there would catch swipes and keep the page still. */
+const panelScroll = (viewOnly?: boolean) =>
+  cn("@container -m-1 min-h-0 flex-1 p-1", viewOnly ? "overflow-y-auto overscroll-contain" : "lg:overflow-y-auto lg:overscroll-contain")
 
 /** A deck panel whose cards stay no larger than a full deck's would in it (--deck-card, a card's width), as the
     viewer's whole-deck view sizes them. Only from lg up, where the panel has a height of its own; below, the page
@@ -2117,7 +2123,7 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
           <DeckStats draft={draft} viewOnly />
         </TabsPanel>
         <TabsPanel value="hand" className="flex min-h-0 flex-1 flex-col">
-          <SampleHand draft={draft} onTable={pane.onTable} />
+          <SampleHand draft={draft} onTable={pane.onTable} viewOnly />
         </TabsPanel>
       </Tabs>
     </div>
