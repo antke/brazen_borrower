@@ -181,10 +181,11 @@ function Results({ draft, browse }: { draft: DeckDraft; browse: Browse }) {
   if (shown.length === 0) return <EmptyNote>Nothing matches those filters.</EmptyNote>
   return (
     <>
-      {/* relative -m-1 p-1: room for the tile outlines inside the scroll box. */}
+      {/* relative -m-1 p-1: room for the tile outlines inside the scroll box. It only scrolls from lg up, where it has a
+          height; below, a scroll box would catch swipes on the cards and keep the page from scrolling. Phones get smaller tiles. */}
       <ul
         aria-label={labels.browseDeckCards}
-        className="relative -m-1 grid min-h-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] content-start gap-2 overflow-y-auto overscroll-contain p-1 lg:flex-1"
+        className="relative -m-1 grid min-h-0 grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] content-start gap-2 p-1 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:flex-1 lg:overflow-y-auto lg:overscroll-contain"
       >
         {shown.map((card) => {
           const held = draft.holding(card)
@@ -1871,7 +1872,8 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
       <ErrorAlert message={draft.error} />
       {/* From lg up, browsing takes two thirds of the window and the deck one: they share its leftover height,
           browsing scrolls inside, and the deck's small stamps are sized to show whole. On smaller screens they stack. */}
-      <div className="grid gap-6 lg:min-h-0 lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)]">
+      {/* minmax(0,1fr): on a phone the column is the screen's width, not the widest thing in it (the browse tabs scroll instead). */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:min-h-0 lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)]">
         <Card className="min-h-0">
           <CardHeader>
             <CardTitle>{labels.browseDeckCards}</CardTitle>

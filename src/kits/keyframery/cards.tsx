@@ -304,7 +304,8 @@ export function CardTile({
         {/* A line even when empty, so tiles keep one height. */}
         <ItemDescription className="block truncate">{detail || " "}</ItemDescription>
       </ItemContent>
-      {children && <ItemFooter>{children}</ItemFooter>}
+      {/* Wraps: a phone's narrow tiles stack their buttons. */}
+      {children && <ItemFooter className="flex-wrap">{children}</ItemFooter>}
     </Item>
   )
 }
