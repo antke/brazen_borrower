@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Card } from "./cards"
 import { cardFinder, cardsToReview, copiesOf, holdingsByName, nextStatus, resizeCopies, shiftCopy, statusesFromCollection, readCardList, type DeckStatus, type DeckZone } from "./decks"
-import { capStatus, collectionTopUps, statusShifts } from "../../convex/lib/decks"
+import { capStatus, collectionTopUps, spreadStatuses, statusShifts } from "../../convex/lib/decks"
 
 const copies = (available: number, posted = 0, missing = 0) => ({ available, borrowed: 0, posted, awaiting: 0, lent: 0, missing })
 
@@ -125,4 +125,27 @@ test("a deck gives up copies its owner no longer has in a status: they turn avai
     { cardId: "c", quantity: 1, zone: "main", status: "posted" },
     { cardId: "b", quantity: 1, zone: "side", status: "available" },
   ])
+})
+
+test("re-marking a card's copies in one deck re-marks them in another, up to that deck's copies", () => {
+  const names: Record<string, string> = { a: "XYZ", b: "XYZ (Alternate Art)", c: "Other" }
+  const nameOf = (id: string) => names[id]
+  const other = [
+    { cardId: "b", quantity: 2, zone: "main" as const, status: "available" as const },
+    { cardId: "c", quantity: 1, zone: "main" as const, status: "available" as const },
+  ]
+  // 3 copies, all posted now: the other deck's 2 are posted too; other cards stay.
+  expect(spreadStatuses([line(3, "available")], [line(3, "posted")], other, nameOf)).toEqual([
+    { cardId: "c", quantity: 1, zone: "main", status: "available" },
+    { cardId: "b", quantity: 2, zone: "main", status: "posted" },
+  ])
+  // One of 3 posted: one of the other deck's too.
+  expect(spreadStatuses([line(3, "available")], [line(2, "available"), line(1, "posted")], other, nameOf)).toEqual([
+    { cardId: "b", quantity: 1, zone: "main", status: "available" },
+    { cardId: "c", quantity: 1, zone: "main", status: "available" },
+    { cardId: "b", quantity: 1, zone: "main", status: "posted" },
+  ])
+  // Copies added, not re-marked: the other deck is left as it was.
+  expect(spreadStatuses([line(2, "available")], [line(3, "posted")], other, nameOf)).toBe(other)
+  expect(spreadStatuses([line(2, "available")], [line(2, "available")], other, nameOf)).toBe(other)
 })

@@ -3,8 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel"
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { currentUser, requireUser } from "./lib/auth"
 import { assertQuantity, fitStatuses } from "./lib/cards"
-import { myRows, syncDecks } from "./lib/collection"
-import { baseName, collectionTopUps, statusShifts, type DeckStatus } from "./lib/decks"
+import { myRows, syncDecks, updateDecks } from "./lib/collection"
+import { baseName, collectionTopUps, spreadStatuses, statusShifts, type DeckStatus } from "./lib/decks"
 import { deckCard } from "./schema"
 
 /** A deck as the client shows it: its cards, its owner's name, and whether it's the viewer's own. */
@@ -97,7 +97,10 @@ export const save = mutation({
     const deck = { name: name.trim(), cards, updatedAt: Date.now() }
     const deckId = id ?? (await ctx.db.insert("decks", { ownerId: user._id, ...deck }))
     if (id) await ctx.db.patch(id, deck)
-    return { id: deckId, added: await collect(ctx, user._id, before, after, deckId) }
+    const added = await collect(ctx, user._id, before, after, deckId)
+    // Re-marking a card's copies (posted, available…) re-marks them in the member's other decks too.
+    await updateDecks(ctx, user._id, deckId, (lines, nameOf) => spreadStatuses(before, after, lines, nameOf))
+    return { id: deckId, added }
   },
 })
 

@@ -171,8 +171,8 @@ export function statusShifts<C extends { name: string }>(before: StatusLine<C>[]
 type StoredLine = { cardId: string; quantity: number; zone: DeckZone; status: DeckStatus }
 
 /** A deck's lines with at most `max` copies of the card `name` (every printing) in `status`. The copies over it arrived
-    or came back, so they turn available, joining the card's available line in their zone. Last lines give first. */
-export function capStatus<L extends StoredLine>(lines: L[], nameOf: (cardId: L["cardId"]) => string, name: string, status: DeckStatus, max: number): L[] {
+    or came back, so they turn available (or `to`), joining the card's line in that status in their zone. Last lines give first. */
+export function capStatus<L extends StoredLine>(lines: L[], nameOf: (cardId: L["cardId"]) => string, name: string, status: DeckStatus, max: number, to: DeckStatus = "available"): L[] {
   const isIt = (l: L) => l.status === status && baseName(nameOf(l.cardId)) === name
   let over = lines.filter(isIt).reduce((sum, l) => sum + l.quantity, 0) - Math.max(0, max)
   if (over <= 0) return lines
@@ -183,11 +183,46 @@ export function capStatus<L extends StoredLine>(lines: L[], nameOf: (cardId: L["
     const moved = Math.min(over, line.quantity)
     over -= moved
     line.quantity -= moved
-    const into = next.find((l) => l.cardId === line.cardId && l.zone === line.zone && l.status === "available")
+    const into = next.find((l) => l.cardId === line.cardId && l.zone === line.zone && l.status === to)
     if (into) into.quantity += moved
-    else next.push({ ...line, quantity: moved, status: "available" })
+    else next.push({ ...line, quantity: moved, status: to })
   }
   return next.filter((l) => l.quantity > 0)
+}
+
+/** Another deck's lines after this deck re-marked some cards' copies (the same number of copies, statuses changed): a
+    copy has one status in every deck, so each status this deck now has more of, the other deck has at least as many
+    of too, up to its own copies. They come from the statuses this deck has fewer of, then the rest, last in STATUSES
+    first. Cards whose copies were added or taken out aren't re-marked: new copies take their status from the collection. */
+export function spreadStatuses<C extends { name: string }, L extends StoredLine>(
+  before: StatusLine<C>[],
+  after: StatusLine<C>[],
+  lines: L[],
+  nameOf: (cardId: L["cardId"]) => string
+): L[] {
+  const sum = (ls: { quantity: number }[]) => ls.reduce((n, l) => n + l.quantity, 0)
+  const all = STATUSES.map((s) => s.status)
+  let next = lines
+  for (const name of new Set(after.map((l) => baseName(l.card.name)))) {
+    const [was, now] = [before, after].map((ls) => ls.filter((l) => baseName(l.card.name) === name))
+    if (sum(was) !== sum(now)) continue
+    const of = (ls: { quantity: number; status: DeckStatus }[], status: DeckStatus) => sum(ls.filter((l) => l.status === status))
+    const raised = all.filter((s) => of(now, s) > of(was, s))
+    const lowered = all.filter((s) => of(now, s) < of(was, s))
+    const donors = [...lowered, ...all.toReversed().filter((s) => !raised.includes(s) && !lowered.includes(s))]
+    const theirs = () => next.filter((l) => baseName(nameOf(l.cardId)) === name)
+    for (const status of raised) {
+      let need = Math.min(of(now, status), sum(theirs())) - of(theirs(), status)
+      for (const from of donors) {
+        if (need <= 0) break
+        const has = of(theirs(), from)
+        const moved = Math.min(need, has)
+        if (moved > 0) next = capStatus(next, nameOf, name, from, has - moved, status)
+        need -= moved
+      }
+    }
+  }
+  return next
 }
 
 const HEADINGS: Record<string, DeckZone> = {

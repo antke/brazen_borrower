@@ -26,6 +26,21 @@ export async function syncDecks(ctx: MutationCtx, ownerId: Id<"users">, names: I
     const total = r.card && totals.get(baseName(r.card.name))
     if (total) for (const s of SHARED) total[s] += r[s]
   }
+  await updateDecks(ctx, ownerId, skip, (cards, nameOf) => {
+    for (const [name, total] of totals) for (const s of SHARED) cards = capStatus(cards, nameOf, name, s, total[s])
+    return cards
+  })
+}
+
+type DeckLines = Doc<"decks">["cards"]
+
+/** Rewrites every deck of the member's but `skip` with `change`, saving the ones it changed (gave back a new array). */
+export async function updateDecks(
+  ctx: MutationCtx,
+  ownerId: Id<"users">,
+  skip: Id<"decks"> | undefined,
+  change: (cards: DeckLines, nameOf: (id: DeckLines[number]["cardId"]) => string) => DeckLines
+) {
   const cardNames = new Map<string, string>()
   const decks = await ctx.db
     .query("decks")
@@ -34,9 +49,7 @@ export async function syncDecks(ctx: MutationCtx, ownerId: Id<"users">, names: I
   for (const deck of decks) {
     if (deck._id === skip) continue
     for (const l of deck.cards) if (!cardNames.has(l.cardId)) cardNames.set(l.cardId, (await ctx.db.get(l.cardId))?.name ?? "")
-    const nameOf = (id: Doc<"decks">["cards"][number]["cardId"]) => cardNames.get(id) ?? ""
-    let cards = deck.cards
-    for (const [name, total] of totals) for (const s of SHARED) cards = capStatus(cards, nameOf, name, s, total[s])
+    const cards = change(deck.cards, (id) => cardNames.get(id) ?? "")
     if (cards !== deck.cards) await ctx.db.patch(deck._id, { cards })
   }
 }
