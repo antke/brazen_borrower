@@ -70,11 +70,22 @@ export const setPublic = mutation({
   },
 })
 
+/** Shows or hides one of the member's decks' card statuses. */
+export const setTracking = mutation({
+  args: { id: v.id("decks"), tracking: v.boolean() },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx)
+    const deck = await ctx.db.get(args.id)
+    if (!deck || deck.ownerId !== user._id) throw new Error("Unknown deck")
+    await ctx.db.patch(args.id, { tracking: args.tracking })
+  },
+})
+
 /** Creates a deck, or replaces one of the member's own. Any deck saves, legal or not: the decks list marks the ones that
     aren't (deckIssues), so a list can be kept while it's being finished. */
 export const save = mutation({
-  args: { id: v.optional(v.id("decks")), name: v.string(), cards: v.array(deckCard) },
-  handler: async (ctx, { id, name, cards }) => {
+  args: { id: v.optional(v.id("decks")), name: v.string(), cards: v.array(deckCard), tracking: v.optional(v.boolean()) },
+  handler: async (ctx, { id, name, cards, tracking }) => {
     const user = await requireUser(ctx)
     if (id) {
       const deck = await ctx.db.get(id)
@@ -94,7 +105,7 @@ export const save = mutation({
       after.push({ ...line, card })
     }
     const before = id ? await withCards(ctx, (await ctx.db.get(id))!.cards) : []
-    const deck = { name: name.trim(), cards, updatedAt: Date.now() }
+    const deck = { name: name.trim(), cards, updatedAt: Date.now(), ...(tracking !== undefined && { tracking }) }
     const deckId = id ?? (await ctx.db.insert("decks", { ownerId: user._id, ...deck }))
     if (id) await ctx.db.patch(id, deck)
     const added = await collect(ctx, user._id, before, after, deckId)

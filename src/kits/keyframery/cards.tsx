@@ -368,7 +368,8 @@ function CheckMark() {
 /** A card as a line in a list: its art the row's full height on the left, then its name over its count
     and tags, and the row's `action` on the right. Same `tags` as CardStamp. Given `onClick` (while selecting several
     cards), the whole line is a button, with `checked` marking it picked. `wide` (the deck viewer, which has the room):
-    one row, everything centred on it, the name then the card's colours, its count and its tags. */
+    one row, everything centred on it, the name then the card's colours, its count and its tags. `dense` (a phone): that
+    one row bare, a decklist's line, with tiny art and no box, so one column of them fits a phone's width. */
 export function CardLine({
   card,
   count,
@@ -376,6 +377,7 @@ export function CardLine({
   action,
   checked,
   wide,
+  dense,
   ...props
 }: {
   card: Card
@@ -384,23 +386,25 @@ export function CardLine({
   action?: ReactNode
   checked?: boolean
   wide?: boolean
+  dense?: boolean
 } & ComponentProps<typeof Item>) {
   const bump = useBump<HTMLDivElement>(count)
   const countText = count !== undefined && <span data-count="">{count + "x"}</span>
   return (
     <Item
       ref={bump}
-      variant="outline"
+      variant={dense ? "default" : "outline"}
       data-card-line=""
-      data-wide={wide ? "" : undefined}
+      data-wide={wide && !dense ? "" : undefined}
+      data-dense={dense ? "" : undefined}
       render={props.onClick ? <button type="button" /> : undefined}
       {...props}
     >
       {checked && <CheckMark />}
       <ItemMedia>
-        <CardArt src={card.imageUrl} size={wide ? 28 : 44} preview={LARGE_PREVIEW} landscape={isLandscape(card)} />
+        <CardArt src={card.imageUrl} size={dense ? 20 : wide ? 28 : 44} preview={LARGE_PREVIEW} landscape={isLandscape(card)} />
       </ItemMedia>
-      {wide ? (
+      {wide || dense ? (
         <ItemContent className="flex-row items-center gap-3">
           <ItemTitle className="block min-w-0 flex-1 truncate" title={card.name}>
             {card.name}

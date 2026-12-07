@@ -1,7 +1,7 @@
 "use client"
 
-import { SignInButton, SignOutButton } from "@clerk/nextjs"
-import { LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
+import { SignInButton, SignOutButton, useClerk } from "@clerk/nextjs"
+import { CircleUserIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -13,6 +13,7 @@ import { toggleTheme } from "@/core/theme"
 import mark from "@/images/borrower_mark.png"
 import { Button } from "@/kits/keyframery/ui/button"
 import { Input } from "@/kits/keyframery/ui/input"
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/kits/keyframery/ui/menu"
 import { Tip } from "./fields"
 import { ToastRegion, toast } from "@/kits/keyframery/ui/toast"
 
@@ -80,23 +81,21 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex h-dvh flex-col">
       <ToastRegion />
       <header className="shrink-0 border-b">
-        {/* Phones put the nav on its own row under the name and account: a full-width segmented control,
-            four equal segments in one track, so it reads as navigation rather than stray links. */}
-        <div className={`mx-auto grid w-full ${width} grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 px-4 py-2.5 sm:grid-cols-[1fr_auto_1fr]`}>
-          <span className="col-start-1 row-start-1 flex items-center gap-2.5">
-            <Image src={mark} alt="" width={40} height={40} priority className="-my-1.5 size-10" />
-            <span className="font-display text-lg leading-none">Brazen Borrower</span>
+        {/* One row, so the page keeps the height. A phone has the mark without the name, the nav as a segmented control
+            (four equal segments in one track, so it reads as navigation rather than stray links) and the account in a
+            menu. */}
+        <div className={`mx-auto grid w-full ${width} grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-4 sm:py-2.5`}>
+          <span className="flex items-center gap-2.5">
+            <Image src={mark} alt="" width={40} height={40} priority className="-my-1.5 size-8 sm:size-10" />
+            <span className="font-display text-lg leading-none max-sm:sr-only">Brazen Borrower</span>
           </span>
-          <nav
-            aria-label="Main"
-            className="col-span-2 col-start-1 row-start-2 grid grid-cols-4 gap-1 rounded-xl border p-1 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex sm:rounded-none sm:border-0 sm:p-0"
-          >
+          <nav aria-label="Main" className="grid grid-cols-4 gap-0.5 rounded-xl border p-0.5 sm:flex sm:gap-1 sm:rounded-none sm:border-0 sm:p-0">
             {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={pathname === link.href || pathname.startsWith(link.href + "/") ? "page" : undefined}
-                className="rounded-lg px-3 py-1.5 text-center text-sm whitespace-nowrap text-muted-foreground transition-colors ease-house hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+                className="rounded-lg px-1 py-1.5 text-center sm:px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors ease-house hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
               >
                 {link.short ? (
                   <>
@@ -109,13 +108,55 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
-            <Account />
+          <div className="justify-self-end">
+            <div className="sm:hidden">
+              <AccountMenu />
+            </div>
+            <div className="max-sm:hidden">
+              <Account />
+            </div>
           </div>
         </div>
       </header>
       <main className={`mx-auto grid min-h-0 w-full ${width} flex-1 grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto px-4 py-8`}>{children}</main>
     </div>
+  )
+}
+
+/** A phone's account key: the member's name, the theme and signing in or out, in a menu (a sheet from the bottom), so
+    the header keeps to one row. */
+function AccountMenu() {
+  const session = useSession()
+  const clerk = useClerk()
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="icon" aria-label={labels.account} />}>
+        <CircleUserIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent align="end">
+        {session.signedIn && (
+          <MenuGroup>
+            <MenuGroupLabel>{session.me?.name}</MenuGroupLabel>
+          </MenuGroup>
+        )}
+        <MenuItem onSelect={toggleTheme}>
+          <Sun aria-hidden="true" className="dark:hidden" />
+          <Moon aria-hidden="true" className="hidden dark:block" />
+          {labels.toggleTheme}
+        </MenuItem>
+        {session.signedIn ? (
+          <MenuItem onSelect={() => void clerk.signOut()}>
+            <LogOutIcon aria-hidden="true" />
+            {labels.signOut}
+          </MenuItem>
+        ) : (
+          <MenuItem onSelect={() => void clerk.redirectToSignIn()}>
+            <LogInIcon aria-hidden="true" />
+            {labels.signIn}
+          </MenuItem>
+        )}
+      </MenuContent>
+    </Menu>
   )
 }
 
@@ -132,7 +173,7 @@ export function PageHeader({
 }) {
   const [renaming, setRenaming] = useState(false)
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
+    <div data-slot="page-header" className="flex flex-wrap items-center justify-between gap-4">
       {renaming && rename ? (
         <Input
           autoFocus
@@ -163,13 +204,4 @@ export function PageHeader({
   )
 }
 
-/** A page's main actions: on a phone they float in the bottom right corner, under the thumb, wherever the page is
-    scrolled; from lg up they sit where they're put (a PageHeader's actions). Pair with FloatingActionsRoom at the
-    page's end, so the last of the page can scroll out from under them. */
-export function FloatingActions({ children }: { children: ReactNode }) {
-  return <div className="flex gap-2 max-lg:fixed max-lg:right-4 max-lg:bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-40">{children}</div>
-}
 
-export function FloatingActionsRoom() {
-  return <div aria-hidden="true" className="h-10 lg:hidden" />
-}

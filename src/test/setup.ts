@@ -22,6 +22,9 @@ Element.prototype.getAnimations = () => []
 Element.prototype.scrollIntoView = function () {}
 Element.prototype.checkVisibility = () => true
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+// No query matches: the app lays out as on a phone (useMinWidth) and popups open as popovers, not phone sheets.
+window.matchMedia = (query: string) =>
+  ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList
 document.elementFromPoint = () => null
 document.elementsFromPoint = () => []
 globalThis.ResizeObserver ??= class {

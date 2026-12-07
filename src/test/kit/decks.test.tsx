@@ -52,6 +52,23 @@ const completeList = [
   ...fillers.map((f) => `3 ${f.name}`), "", "Battlefields:", ...fields.map((f) => `1 ${f.name}`), "", "Rune Pool:", "12 Calm Rune",
 ].join("\n")
 /** Pastes `list` in through the header's Import list dialog. */
+/** Opens the deck's filters, on a phone (as the tests lay out) a panel behind the toolbar's Filters key. */
+const openFilters = (user: ReturnType<typeof userEvent.setup>, within_: Pick<typeof screen, "getByRole"> = screen) =>
+  user.click(within_.getByRole("button", { name: /^Filters/ }))
+
+/** Moves the builder's browsing to a step: on a phone (as the tests lay out), from the steps' sheet. */
+async function goToStep(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: /^Browse cards: / }))
+  await user.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }))
+}
+
+/** Turns on the builder's Track switch, in the filters panel, and closes it again. */
+async function trackCards(user: ReturnType<typeof userEvent.setup>) {
+  await openFilters(user)
+  await user.click(screen.getByRole("switch", { name: labels.trackCards }))
+  await user.keyboard("{Escape}")
+}
+
 async function importList(user: ReturnType<typeof userEvent.setup>, list: string) {
   await user.click(screen.getByRole("button", { name: labels.importDeck }))
   const dialog = screen.getByRole("dialog", { name: labels.importDeck })
@@ -73,6 +90,10 @@ beforeEach(() => {
   for (const fn of Object.values(mutations)) fn.mockClear()
   push.mockClear()
   nav.reset()
+  // The open deck goes through the browser's history (useOpenDeck), which Next's router follows: here, the mock's.
+  vi.spyOn(window.history, "pushState").mockImplementation((_state, _title, to) => nav.push(String(to)))
+  vi.spyOn(window.history, "replaceState").mockImplementation((_state, _title, to) => nav.replace(String(to)))
+  vi.spyOn(window.history, "back").mockImplementation(() => nav.back())
   session.me = members[0]
   queries["catalog:list"] = deckCatalogue
   // Enough of everything that every copy starts available; tests about the collection set their own.
@@ -123,18 +144,23 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("a deck is built step by step: a legend, then only its champions and colours, then saved with each card's status", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
+    await trackCards(user)
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Riven, The Exile", "legend") }))
-    await user.click(screen.getByRole("tab", { name: "Champions" }))
+    // Each pick moves on to the next step.
+    expect(screen.getByRole("button", { name: labels.browseStep("Champions") })).toBeTruthy()
     expect(screen.queryByRole("button", { name: labels.addToDeck("Yasuo, Remorseful", "chosen champion") })).toBeNull()
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Riven, Broken Blade", "chosen champion") }))
-    // Riven is Calm and Chaos, so only those colours are left to filter by.
+    expect(screen.getByRole("button", { name: labels.browseStep("Cards") })).toBeTruthy()
+    // Riven is Calm and Chaos, so only those colours are left to filter by (a phone's card filters panel).
+    await user.click(screen.getByRole("button", { name: labels.cardFilters(0) }))
     expect(screen.getAllByRole("button", { name: /^Only .* cards$/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
       labels.filterColour("Calm"),
       labels.filterColour("Chaos"),
     ])
-    // An unfinished deck still saves; the warning counts what each zone still needs.
+    await user.keyboard("{Escape}")
+    // An unfinished deck still saves; the warning, folded behind its key, counts what each zone still needs.
     expect(screen.getByRole("button", { name: labels.saveDeck }).hasAttribute("disabled")).toBe(false)
-    expect(screen.getByText(labels.invalidDeckTitle)).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: labels.invalidDeckTitle }))
     expect(screen.getByText("Main deck", { selector: "strong" }).parentElement?.textContent).toContain("Main deck: 0 of 39. Runes: 0 of 12. Battlefields: 0 of 3.")
 
     await importCompleteDeck(user)
@@ -199,6 +225,34 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     ])
   })
 
+  test("a deck can skip statuses: the check step's Skip saves it untracked, and its viewer's switch turns them on", async () => {
+    queries["pool:mine"] = collection(12, { c6: [1, 1] })
+    const user = userEvent.setup()
+    const { unmount } = render(<DeckBuilderPage id="new" />)
+    // A new deck shows no statuses until it's asked to: its filters have the switch off and no status filters.
+    await openFilters(user)
+    expect(screen.getByRole("switch", { name: labels.trackCards }).getAttribute("aria-checked")).toBe("false")
+    expect(screen.queryByRole("group", { name: labels.statusFilters })).toBeNull()
+    await user.keyboard("{Escape}")
+    await importCompleteDeck(user)
+    await user.click(within(screen.getByRole("dialog", { name: labels.reviewImportTitle })).getByRole("button", { name: labels.skipTracking }))
+    expect(within(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") })).queryByTitle("1 lent")).toBeNull()
+    // Skipped once, saving doesn't check again.
+    await user.click(screen.getByRole("button", { name: labels.saveDeck }))
+    expect(screen.queryByRole("dialog", { name: labels.reviewSaveTitle })).toBeNull()
+    expect(mutations["decks:save"].mock.calls[0][0].tracking).toBe(false)
+    unmount()
+
+    queries["decks:mine"] = [{ _id: "d1", ownerId: "u1", owner: "Alice", mine: true, tracking: false, name: "Exile", updatedAt: 1, cards: [{ cardId: "c9", quantity: 1, zone: "legend", status: "lent", card: legend }] }]
+    nav.reset("?deck=d1")
+    render(<DecksPage />)
+    await openFilters(user, within(screen.getByRole("dialog", { name: "Exile" })))
+    expect(screen.queryByRole("group", { name: labels.statusFilters })).toBeNull()
+    await user.click(screen.getByRole("switch", { name: labels.trackCards }))
+    expect(mutations["decks:setTracking"]).toHaveBeenCalledWith({ id: "d1", tracking: true })
+    expect(screen.getByRole("group", { name: labels.statusFilters })).toBeTruthy()
+  })
+
   test("the Import list dialog closes on a clean import, says which cards a partial one left out, and changes nothing on a failed one", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
@@ -226,7 +280,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     queries["pool:mine"] = collection(12, { c6: [1, 1] })
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await trackCards(user)
+    await goToStep(user, "Cards")
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     const stamp = screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") })
     for (const tag of ["1 available", "1 lent", "1 not in collection"]) expect(within(stamp).getByTitle(tag)).toBeTruthy()
@@ -235,7 +290,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("a deck card reacts when a copy goes in or out, not just its count", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     const add = screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") })
     await user.click(add)
     await user.click(add)
@@ -254,7 +309,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     queries["catalog:list"] = [...deckCatalogue, alt]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     expect(screen.queryByRole("button", { name: labels.addToDeck("Calm Unit (Alternate Art)", "main deck") })).toBeNull()
     expect(screen.getByTitle("2 printings")).toBeTruthy()
     await importCompleteDeck(user)
@@ -268,7 +323,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("dialog").querySelector("img")?.getAttribute("src")).toContain("alt.png")
     await user.click(screen.getByRole("button", { name: "Done" }))
     // Another copy of the card joins the printing already in the deck.
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     await user.click(screen.getByRole("button", { name: labels.renameDeck }))
     await user.type(screen.getByLabelText(labels.renameDeck), "Alt")
@@ -276,6 +331,21 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     const { cards } = mutations["decks:save"].mock.calls[0][0]
     expect(cards).toContainEqual({ cardId: "c4", quantity: 3, zone: "main", status: "available" })
     expect(cards.some((c: { cardId: string }) => c.cardId === "c6")).toBe(false)
+  })
+
+  test("swapping the legend and back leaves the deck as it was: the champion stays, a problem only meanwhile", async () => {
+    queries["catalog:list"] = [...deckCatalogue, { ...legend, _id: "c10", name: "Yasuo, Unforgiven", domains: ["Calm", "Body"], tags: ["Yasuo"] }]
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await importCompleteDeck(user)
+    const legendTab = () => goToStep(user, "Legends")
+    await legendTab()
+    await user.click(screen.getByRole("button", { name: labels.addToDeck("Yasuo, Unforgiven", "legend") }))
+    await user.click(screen.getByRole("button", { name: labels.invalidDeckTitle }))
+    expect(screen.getByText("Riven, Broken Blade", { selector: "strong" })).toBeTruthy()
+    await legendTab()
+    await user.click(screen.getByRole("button", { name: labels.addToDeck("Riven, The Exile", "legend") }))
+    expect(screen.queryByRole("button", { name: labels.invalidDeckTitle })).toBeNull()
   })
 
   test("a card in hand in any printing, or borrowed, counts as the member's when browsing", async () => {
@@ -288,8 +358,11 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     ]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await trackCards(user)
+    await goToStep(user, "Cards")
+    await user.click(screen.getByRole("button", { name: labels.cardFilters(0) }))
     await user.click(screen.getByRole("button", { name: labels.ownedOnly }))
+    await user.keyboard("{Escape}")
     const tiles = [...screen.getByRole("list", { name: labels.browseDeckCards }).querySelectorAll("li")].map((li) => li.textContent)
     // One copy of each printing makes two of the card; the borrowed filler is in hand too; the other fillers aren't.
     expect(tiles.find((t) => t?.includes("Calm Unit"))).toContain("2 free")
@@ -301,7 +374,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("the card dialog moves copies between statuses freely and changes the deck only on Done", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await trackCards(user)
+    await goToStep(user, "Cards")
     const main = screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") })
     await user.click(main)
     await user.click(main)
@@ -391,10 +465,11 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     queries["catalog:list"] = [legend, champion, unit, spell, rune]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await trackCards(user)
+    await goToStep(user, "Cards")
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Spell", "main deck") }))
-    await user.click(screen.getByRole("tab", { name: "Runes" }))
+    await goToStep(user, "Runes")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Rune", "runes") }))
 
     await user.click(screen.getByRole("button", { name: labels.selectCards }))
@@ -445,7 +520,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     queries["catalog:list"] = [legend, champion, unit, spell, rune]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Spell", "main deck") }))
@@ -461,7 +536,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     queries["catalog:list"] = [legend, champion, { ...unit, energy: 2 }, rune]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     await user.click(screen.getByRole("button", { name: labels.groupByType }))
     await user.click(screen.getByRole("tab", { name: "Stats" }))
@@ -561,7 +636,9 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     const main = within(mat).getByRole("list", { name: "Main deck" })
     expect(main.querySelectorAll("[data-copy]")).toHaveLength(3)
     expect(within(mat).getByRole("list", { name: "Runes" }).querySelectorAll("[data-copy]")).toHaveLength(12)
-    // A filter takes cards off the mat but leaves them in place for its measuring: the cards keep their size.
+    // A filter takes cards off the mat but leaves them in place for its measuring: the cards keep their size. (On a
+    // phone the search opens from its key.)
+    await user.click(within(screen.getByRole("dialog", { name: "Exile" })).getByRole("button", { name: labels.searchDeck }))
     await user.type(within(screen.getByRole("dialog", { name: "Exile" })).getByPlaceholderText(labels.searchDeck), "Rune")
     expect(main.querySelector("li")!.hasAttribute("data-off")).toBe(true)
     await user.clear(within(screen.getByRole("dialog", { name: "Exile" })).getByPlaceholderText(labels.searchDeck))
@@ -581,9 +658,9 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("the Sample hand tab deals the main deck and mulligans a picked card once", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
-    await user.click(screen.getByRole("tab", { name: "Runes" }))
+    await goToStep(user, "Runes")
     for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Rune", "runes") }))
     await user.click(screen.getByRole("tab", { name: "Sample hand" }))
     // Two runes on turn 1 going first, three on the draw.
@@ -595,10 +672,11 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     // Three copies in the deck: all three in hand, none left to draw.
     const hand = screen.getByRole("list", { name: labels.openingHand })
     expect(within(hand).getAllByRole("listitem")).toHaveLength(3)
-    expect(screen.getByRole("button", { name: labels.mulligan(0) }).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByRole("button", { name: labels.mulligan }).hasAttribute("disabled")).toBe(true)
     await user.click(within(hand).getAllByRole("button", { name: labels.pickForMulligan("Calm Unit") })[0])
-    await user.click(screen.getByRole("button", { name: labels.mulligan(1) }))
-    expect(screen.getByRole("button", { name: labels.mulliganUsed }).hasAttribute("disabled")).toBe(true)
+    await user.click(screen.getByRole("button", { name: labels.mulligan }))
+    // One mulligan a game: the key stays off until a new hand.
+    expect(screen.getByRole("button", { name: labels.mulligan }).hasAttribute("disabled")).toBe(true)
     expect(screen.getByText(labels.mulliganedToBottom(["Calm Unit"]))).toBeTruthy()
     expect(screen.getByRole("table", { name: labels.drawOdds })).toBeTruthy()
     // Any game: from a fresh shuffle, a three-card deck always opens with its card.
@@ -614,17 +692,29 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Riven, The Exile", "legend") }))
-    await user.click(screen.getByRole("tab", { name: "Champions" }))
+    await goToStep(user, "Champions")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Riven, Broken Blade", "chosen champion") }))
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
     const inDeck = (card: string, zone: string) => screen.queryByRole("button", { name: labels.removeOneFromDeck(card, zone) })
-    // Only Riven's colours, Calm and Chaos, are offered.
+    // Only Riven's colours, Calm and Chaos, are offered, in the filters (a phone's panel).
+    await openFilters(user)
     expect(screen.queryByRole("button", { name: labels.filterDeckColour("Fury") })).toBeNull()
     await user.click(screen.getByRole("button", { name: labels.filterDeckColour("Chaos") }))
     expect(inDeck("Calm Unit", "main deck")).toBeNull()
     expect(inDeck("Riven, Broken Blade", "chosen champion")).toBeTruthy()
     await user.click(screen.getByRole("button", { name: labels.filterDeckColour("Chaos") }))
+    // By type: only spells leaves out the units, the champion among them.
+    await user.click(screen.getByRole("button", { name: "Spells" }))
+    expect(inDeck("Calm Unit", "main deck")).toBeNull()
+    expect(inDeck("Riven, Broken Blade", "chosen champion")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Units" }))
+    expect(inDeck("Calm Unit", "main deck")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "Units" }))
+    await user.click(screen.getByRole("button", { name: "Spells" }))
+    await user.keyboard("{Escape}")
+    // On a phone the search opens from its key, in the toolbar's place.
+    await user.click(screen.getByRole("button", { name: labels.searchDeck }))
     await user.type(screen.getByRole("textbox", { name: labels.searchDeck }), "calm")
     expect(inDeck("Calm Unit", "main deck")).toBeTruthy()
     expect(inDeck("Riven, Broken Blade", "chosen champion")).toBeNull()
@@ -633,20 +723,24 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     await user.click(within(deckSearch).getByRole("button", { name: labels.clearSearch }))
     expect((screen.getByRole("textbox", { name: labels.searchDeck }) as HTMLInputElement).value).toBe("")
     expect(inDeck("Riven, Broken Blade", "chosen champion")).toBeTruthy()
+    // Closing it gives the toolbar back.
+    await user.click(screen.getByRole("button", { name: labels.closeSearch }))
+    expect(screen.queryByRole("textbox", { name: labels.searchDeck })).toBeNull()
+    expect(screen.getByRole("button", { name: labels.selectCards })).toBeTruthy()
   })
 
   test("clicking a card's art adds it to the main deck once the legend and chosen champion are in", async () => {
     const user = userEvent.setup()
     const { container } = render(<DeckBuilderPage id="new" />)
     const art = (name: string) => container.querySelector(`[data-card-tile]:has([title="${name}"]) [data-tile-art]`) as HTMLElement
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(art("Calm Unit"))
     expect(screen.queryByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") })).toBeNull()
-    await user.click(screen.getByRole("tab", { name: "Legends" }))
+    await goToStep(user, "Legends")
     await user.click(art("Riven, The Exile"))
-    await user.click(screen.getByRole("tab", { name: "Champions" }))
+    await goToStep(user, "Champions")
     await user.click(art("Riven, Broken Blade"))
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await goToStep(user, "Cards")
     await user.click(art("Calm Unit"))
     await user.click(art("Calm Unit"))
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") }).textContent).toContain("2x")
@@ -655,7 +749,8 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
   test("a card stops at 3 copies across main deck and sideboard; runes go past 3; clicking a deck card takes one out", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
-    await user.click(screen.getByRole("tab", { name: "Cards" }))
+    await trackCards(user)
+    await goToStep(user, "Cards")
     const main = screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") })
     await user.click(main)
     await user.click(main)
@@ -675,11 +770,14 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(within(stamp).getByTitle("1 available").textContent).toContain("1")
     expect(within(stamp).getByTitle("1 awaiting postage")).toBeTruthy()
     expect(stamp.textContent).toContain("2x")
+    // On a phone the status filters are in the filters panel.
+    await openFilters(user)
     await user.click(screen.getByRole("button", { name: labels.filterStatus("Awaiting postage") }))
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") })).toBeTruthy()
     await user.click(screen.getByRole("button", { name: labels.filterStatus("Awaiting postage") }))
+    await user.keyboard("{Escape}")
 
-    await user.click(screen.getByRole("tab", { name: "Runes" }))
+    await goToStep(user, "Runes")
     const addRune = screen.getByRole("button", { name: labels.addToDeck("Calm Rune", "runes") })
     for (let i = 0; i < 4; i++) await user.click(addRune)
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") }).textContent).toContain("4x")
@@ -695,9 +793,11 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") }).textContent).toContain("3x")
     // Each deck card carries its status; the status filters narrow the cards shown.
     expect(within(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") })).getByTitle("Available")).toBeTruthy()
+    await openFilters(user)
     await user.click(screen.getByRole("button", { name: labels.filterStatus("Lent") }))
     expect(screen.queryByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") })).toBeNull()
     await user.click(screen.getByRole("button", { name: labels.filterStatus("Lent") }))
+    await user.keyboard("{Escape}")
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") }))
     expect(screen.queryByRole("button", { name: labels.removeOneFromDeck("Calm Rune", "runes") })).toBeNull()
   })

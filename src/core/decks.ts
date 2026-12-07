@@ -326,11 +326,15 @@ export function useDeckDraft(deck?: Deck) {
   const catalogue = useQuery(api.catalog.list)
   const collection = useQuery(api.pool.mine)
   const saveDeck = useMutation(api.decks.save)
+  const saveTracking = useMutation(api.decks.setTracking)
   const [name, setName] = useState(deck?.name ?? "")
   const [lines, setLines] = useState<DraftLine[]>(() => (deck ? deckLines(deck) : []))
   const [browse, setBrowse] = useState<Browse>("legend")
   const [filters, setFilters] = useState<DeckFilters>(NO_FILTERS)
   const [error, setError] = useState("")
+  // Whether the deck shows its cards' statuses. A new deck hasn't said (undefined): its check step asks, and it's off
+  // unless that's confirmed. A deck saved before the switch existed tracks.
+  const [tracking, setTracking] = useState<boolean | undefined>(deck ? (deck.tracking ?? true) : undefined)
 
   const owned = useMemo(() => new Map(collection?.map((r) => [r.cardId as string, r.available]) ?? []), [collection])
   // Cards borrowed from someone are in hand too: they come after the member's own free copies.
@@ -385,9 +389,10 @@ export function useDeckDraft(deck?: Deck) {
     if (room(card, to) === 0) return
     setError("")
     setLines((current) => {
-      // One legend and one chosen champion: picking another replaces it. A new legend drops a champion that no longer fits.
+      // One legend and one chosen champion: picking another replaces it. A champion that doesn't fit a new legend stays,
+      // named in the deck's problems, so going back to the old legend undoes the swap whole.
       if (to === "legend" || to === "champion") {
-        const kept = current.filter((l) => l.zone !== to && !(to === "legend" && l.zone === "champion" && zoneProblem(l.card, "champion", card)))
+        const kept = current.filter((l) => l.zone !== to)
         return [...kept, { card, quantity: 1, zone: to, status: nextStatus(card, kept, holding(card)) }]
       }
       const status = nextStatus(card, current, holding(card))
@@ -396,11 +401,28 @@ export function useDeckDraft(deck?: Deck) {
       const printing = current.find((l) => isCard(l, card, to))?.card ?? card
       return [...current, { card: printing, quantity: 1, zone: to, status }]
     })
+    // Building goes legend, chosen champion, then cards: each pick moves on to the next step.
+    if (to === "legend") setBrowse("champion")
+    else if (to === "champion") setBrowse("cards")
   }
 
   return {
     /** Someone else's deck (a public one): only to look at. */
     readOnly: deck !== undefined && !deck.mine,
+    /** The deck shows its cards' statuses: tags, status filters and the check step. */
+    tracking: tracking === true,
+    /** Nobody has said yet whether this (new) deck tracks: its check step asks. */
+    trackingUnset: tracking === undefined,
+    setTracking,
+    /** Turns the saved deck's statuses on or off straight away: the viewer's switch. */
+    saveTracking(on: boolean) {
+      if (!deck) return
+      setTracking(on)
+      saveTracking({ id: deck._id, tracking: on }).then(
+        () => setError(""),
+        (e) => (setTracking(!on), setError(errorMessage(e)))
+      )
+    },
     // The collection decides each added copy's status, so nothing goes in before it has loaded too.
     loading: catalogue === undefined || collection === undefined || myLoans.loading,
     name,
@@ -434,8 +456,9 @@ export function useDeckDraft(deck?: Deck) {
     saveCards: (changes: CardChange[]) => save(setCards(changes)),
     /** The member's copies of a card in their collection (every printing counts). */
     holding,
-    /** The cards to look over before saving; none means every copy is available and in the collection. */
-    toReview: cardsToReview(lines, holdings),
+    /** The cards to look over before saving; none means every copy is available and in the collection. Always none for a
+        deck that doesn't track. */
+    toReview: tracking === false ? [] : cardsToReview(lines, holdings),
     /** Every copy of a card out of a zone. */
     remove: (card: Card, zone: DeckZone) => setLines((current) => current.filter((l) => !isCard(l, card, zone))),
     /** One copy out; the last copy takes the card out of the deck. */
@@ -457,13 +480,14 @@ export function useDeckDraft(deck?: Deck) {
         const imported = statusesFromCollection(found, holdings)
         setLines(imported)
         setError("")
-        return { imported: true, problem: unknown.length ? `Not found, so left out: ${unknown.join(", ")}` : "", review: cardsToReview(imported, holdings).length > 0 }
+        return { imported: true, problem: unknown.length ? `Not found, so left out: ${unknown.join(", ")}` : "", review: tracking !== false && cardsToReview(imported, holdings).length > 0 }
       } catch (e) {
         return { imported: false, problem: errorMessage(e), review: false }
       }
     },
     text: () => deckText(lines),
-    /** Saves the deck, or `using`: the deck with changes made just now (a review's), which state hasn't caught up with. */
+    /** Saves the deck, or `using`: the deck with changes made just now (a review's), which state hasn't caught up with.
+        `track` likewise: the check step's answer. */
     save,
   }
 
@@ -473,13 +497,15 @@ export function useDeckDraft(deck?: Deck) {
     return next
   }
 
-  async function save(using = lines) {
+  async function save(using = lines, track = tracking ?? false) {
     try {
       const saved = await saveDeck({
         id: deck?._id as Id<"decks"> | undefined,
         name,
         cards: using.map((l) => ({ cardId: l.card._id, quantity: l.quantity, zone: l.zone, status: l.status })),
+        tracking: track,
       })
+      setTracking(track)
       setError("")
       // Copies marked as the member's own join their collection (up to 3 of a card); the notice says which did.
       const added = saved?.added ?? []

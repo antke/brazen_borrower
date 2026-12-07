@@ -15,15 +15,20 @@ import {
   ListIcon,
   MailIcon,
   PencilIcon,
-  ListChecksIcon,
+  SquareCheckBigIcon,
+  FunnelIcon,
+  ShapesIcon,
   MinusIcon,
   PlusIcon,
   RefreshCwIcon,
-  ShapesIcon,
   ShareIcon,
   ShuffleIcon,
   Trash2Icon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
   TriangleAlertIcon,
+  SearchIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -98,14 +103,15 @@ import {
   DialogTrigger,
 } from "@/kits/keyframery/ui/dialog"
 import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/kits/keyframery/ui/popover"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
 import { SegmentedControl, SegmentedControlItem } from "@/kits/keyframery/ui/segmented-control"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Textarea } from "@/kits/keyframery/ui/textarea"
 import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape, useBump } from "./cards"
-import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, Tip } from "./fields"
-import { FloatingActions, FloatingActionsRoom, PageHeader, SignIn } from "./shell"
+import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, SwitchField, Tip } from "./fields"
+import { PageHeader, SignIn } from "./shell"
 import { MatZone, Playmat, TableCard } from "./table"
 
 const zoneLabel = (zone: DeckZone) => ZONES.find((z) => z.zone === zone)!.label.toLowerCase()
@@ -128,48 +134,143 @@ function Note({ warn, title, children }: { warn?: boolean; title?: string; child
 
 function Filters({ draft }: { draft: DeckDraft }) {
   const { filters, setFilters } = draft
+  // A phone's head (below sm) is one row of icon keys, as the deck's toolbar: the search opens in their place, and the
+  // type, colours and collection are in a sheet.
+  const compact = !useMinWidth(640)
+  const [searching, setSearching] = useState(false)
+  const [stepsOpen, setStepsOpen] = useState(false)
+  const search = (autoFocus?: boolean) => (
+    <Field className="min-w-0 flex-1">
+      <FieldLabel className="max-lg:sr-only">{labels.searchDeckCards}</FieldLabel>
+      <SearchInput autoFocus={autoFocus} value={filters.query} onValueChange={(query) => setFilters({ query })} placeholder="Card name" />
+    </Field>
+  )
+  const filterKeys = (
+    <div className="flex flex-wrap gap-1.5">
+      {draft.domainChoices.map((d) => {
+        const on = filters.domains.includes(d)
+        return (
+          <Tip key={d} label={d}>
+            <Button
+              size="icon-sm"
+              variant={on ? "primary" : "default"}
+              aria-pressed={on}
+              aria-label={labels.filterColour(d)}
+              onClick={() => setFilters({ domains: on ? filters.domains.filter((x) => x !== d) : [...filters.domains, d] })}
+            >
+              <DomainIcon domain={d} />
+            </Button>
+          </Tip>
+        )
+      })}
+      <Button size="sm" variant={filters.owned ? "primary" : "default"} aria-pressed={filters.owned} onClick={() => setFilters({ owned: !filters.owned })}>
+        {labels.ownedOnly}
+      </Button>
+    </div>
+  )
+  const types = draft.browse === "cards" && (
+    // "Any type" says what it is; the label is for screen readers.
+    <ChoiceSelect
+      hideLabel
+      label={labels.filterType}
+      options={[{ value: "", label: labels.anyType }, ...CARD_TYPES.map((t) => ({ value: t, label: t }))]}
+      value={filters.type}
+      onValueChange={(type) => setFilters({ type })}
+    />
+  )
+  if (compact) {
+    if (searching || filters.query !== "")
+      return (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {search(true)}
+          <Button size="icon" aria-label={labels.closeSearch} onClick={() => (setFilters({ query: "" }), setSearching(false))}>
+            <XIcon aria-hidden="true" />
+          </Button>
+        </div>
+      )
+    const on = filters.domains.length + (filters.type ? 1 : 0) + (filters.owned ? 1 : 0)
+    const step = BROWSE.find((b) => b.value === draft.browse)!
+    const steps = BROWSE.map((b) => {
+      const { zones, size } = STEP_PARTS[b.value]
+      const n = partCount(draft.lines, zones)
+      return { value: b.value, label: b.label, count: `${n}/${size}`, full: n === size, error: n > size }
+    })
+    return (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {/* The building steps in a sheet, as rows to tap: each with how much of its part of the deck is in, ticked when
+            full and warned when over; the current one filled. Picking one closes the sheet. */}
+        <Popover open={stepsOpen} onOpenChange={setStepsOpen}>
+          <PopoverTrigger render={<Button size="sm" aria-label={labels.browseStep(step.label)} />}>
+            {step.label}
+            <ChevronDownIcon aria-hidden="true" />
+          </PopoverTrigger>
+          <PopoverContent>
+            <PopoverTitle className="sr-only">{labels.browseDeckCards}</PopoverTitle>
+            <ItemGroup className="gap-2">
+              {steps.map((st, i) => (
+                <Item
+                  key={st.value}
+                  render={<button type="button" />}
+                  variant={st.value === draft.browse ? "muted" : "outline"}
+                  aria-current={st.value === draft.browse ? "step" : undefined}
+                  onClick={() => (draft.setBrowse(st.value), setStepsOpen(false))}
+                >
+                  <ItemMedia variant="icon" aria-hidden="true">
+                    {st.error ? <TriangleAlertIcon /> : st.full ? <CheckIcon /> : i + 1}
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{st.label}</ItemTitle>
+                  </ItemContent>
+                  <ItemActions>
+                    {st.count}
+                    <ChevronRightIcon aria-hidden="true" />
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </PopoverContent>
+        </Popover>
+        <div className="ml-auto" />
+        <Button size="icon-sm" aria-label={labels.searchDeckCards} onClick={() => setSearching(true)}>
+          <SearchIcon aria-hidden="true" />
+        </Button>
+        <Popover>
+          <PopoverTrigger render={<Button size="icon-sm" variant={on ? "primary" : "default"} aria-label={labels.cardFilters(on)} />}>
+            <FunnelIcon aria-hidden="true" />
+          </PopoverTrigger>
+          <PopoverContent>
+            <PopoverTitle>{labels.cardFilters(0)}</PopoverTitle>
+            <div className="flex flex-col gap-4 pt-3">
+              {draft.browse === "cards" && (
+                // Three types and "any" sit side by side in the sheet, one tap each.
+                <SegmentedControl aria-label={labels.filterType} value={filters.type} onValueChange={(type) => setFilters({ type: type as string })}>
+                  <SegmentedControlItem value="">{labels.anyType}</SegmentedControlItem>
+                  {CARD_TYPES.map((t) => (
+                    <SegmentedControlItem key={t} value={t}>
+                      {t}
+                    </SegmentedControlItem>
+                  ))}
+                </SegmentedControl>
+              )}
+              {filterKeys}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+    )
+  }
   return (
     <div className="flex shrink-0 flex-col gap-3">
-      <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
-        <Field>
-          <FieldLabel>{labels.searchDeckCards}</FieldLabel>
-          <SearchInput value={filters.query} onValueChange={(query) => setFilters({ query })} placeholder="Card name" />
-        </Field>
-        {draft.browse === "cards" && (
-          <ChoiceSelect
-            label={labels.filterType}
-            options={[{ value: "", label: "Any type" }, ...CARD_TYPES.map((t) => ({ value: t, label: t }))]}
-            value={filters.type}
-            onValueChange={(type) => setFilters({ type })}
-          />
-        )}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+        {search()}
+        {types}
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        {draft.domainChoices.map((d) => {
-          const on = filters.domains.includes(d)
-          return (
-            <Tip key={d} label={d}>
-              <Button
-                size="icon-sm"
-                variant={on ? "primary" : "default"}
-                aria-pressed={on}
-                aria-label={labels.filterColour(d)}
-                onClick={() => setFilters({ domains: on ? filters.domains.filter((x) => x !== d) : [...filters.domains, d] })}
-              >
-                <DomainIcon domain={d} />
-              </Button>
-            </Tip>
-          )
-        })}
-        <Button size="sm" variant={filters.owned ? "primary" : "default"} aria-pressed={filters.owned} onClick={() => setFilters({ owned: !filters.owned })}>
-          {labels.ownedOnly}
-        </Button>
-      </div>
+      {filterKeys}
     </div>
   )
 }
 
-function Results({ draft, browse }: { draft: DeckDraft; browse: Browse }) {
+function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; onAdd?: (cardId: string) => void }) {
   const shown = draft.results
   // The cards step adds to the main deck or the sideboard; every other step has one place to put a card.
   const targets: DeckZone[] = browse === "cards" ? ["main", "side"] : [browse === "legend" ? "legend" : browse === "champion" ? "champion" : browse]
@@ -180,23 +281,22 @@ function Results({ draft, browse }: { draft: DeckDraft; browse: Browse }) {
   if (shown.length === 0) return <EmptyNote>Nothing matches those filters.</EmptyNote>
   return (
     <>
-      {/* relative -m-1 p-1: room for the tile outlines inside the scroll box. It only scrolls from lg up, where it has a
-          height; below, a scroll box would catch swipes on the cards and keep the page from scrolling. Phones get smaller tiles. */}
+      {/* relative -m-1 p-1: room for the tile outlines inside the scroll box, under the steps and filters. Phones get smaller tiles. */}
       <ul
         aria-label={labels.browseDeckCards}
-        className="relative -m-1 grid min-h-0 grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] content-start gap-2 p-1 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] lg:flex-1 lg:overflow-y-auto lg:overscroll-contain"
+        className="relative -m-1 grid min-h-0 grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] content-start gap-2 p-1 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] flex-1 overflow-y-auto overscroll-contain"
       >
         {shown.map((card) => {
           const held = draft.holding(card)
           const copies = draft.inDeck(card)
           return (
-            <li key={card._id}>
+            <li key={card._id} data-browse-card={card._id}>
               <CardTile
                 card={card}
-                onArtClick={artAdds && draft.room(card, targets[0]) > 0 ? () => draft.add(card, targets[0]) : undefined}
+                onArtClick={artAdds && draft.room(card, targets[0]) > 0 ? () => (draft.add(card, targets[0]), onAdd?.(card._id)) : undefined}
                 count={copies}
                 versions={draft.versions(card).length}
-                detail={held.free + held.borrowed + held.lent === 0 ? "" : `${held.free + held.borrowed} free`}
+                detail={!draft.tracking || held.free + held.borrowed + held.lent === 0 ? "" : `${held.free + held.borrowed} free`}
               >
                 {targets.map((zone) => (
                   <Button
@@ -205,7 +305,7 @@ function Results({ draft, browse }: { draft: DeckDraft; browse: Browse }) {
                     className="flex-1"
                     disabled={draft.room(card, zone) === 0}
                     aria-label={labels.addToDeck(card.name, zoneLabel(zone))}
-                    onClick={() => draft.add(card, zone)}
+                    onClick={() => (draft.add(card, zone), onAdd?.(card._id))}
                   >
                     {zone === "side" ? "Side" : zone === "main" ? "Main" : browse === "legend" || browse === "champion" ? "Choose" : "Add"}
                   </Button>
@@ -222,7 +322,8 @@ function Results({ draft, browse }: { draft: DeckDraft; browse: Browse }) {
 /** Pasting a list in, from a button in the builder's header. A clean import closes the dialog; one that left cards out
     stays open to say which; one that failed says why and changes nothing. Then, if the collection leaves any copies
     out of hand, the status check follows. */
-function ImportDialog({ draft }: { draft: DeckDraft }) {
+/** `compact` (the builder on a phone): the key is just its icon, named by a tooltip. */
+function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const [message, setMessage] = useState<{ text: string; imported: boolean } | null>(null)
@@ -235,13 +336,16 @@ function ImportDialog({ draft }: { draft: DeckDraft }) {
     setReviewing(review)
     setReview(false)
   }
+  const trigger = (
+    <DialogTrigger render={<Button size={compact ? "icon" : undefined} aria-label={labels.importDeck} />}>
+      <ClipboardPasteIcon aria-hidden="true" />
+      {!compact && labels.importDeck}
+    </DialogTrigger>
+  )
   return (
     <>
       <Dialog open={open} onOpenChange={(next: boolean) => (next ? setOpen(true) : close())}>
-        <DialogTrigger render={<Button />}>
-          <ClipboardPasteIcon aria-hidden="true" />
-          <span className="max-lg:sr-only">{labels.importDeck}</span>
-        </DialogTrigger>
+        {compact ? <Tip label={labels.importDeck}>{trigger}</Tip> : trigger}
         <DialogBackdrop />
         <DialogContent className="flex flex-col [--dialog-width:36rem]">
           <DialogClose variant="icon" />
@@ -288,30 +392,38 @@ function ImportDialog({ draft }: { draft: DeckDraft }) {
           title={labels.reviewImportTitle}
           intro="Statuses come from your collection: copies you have free are available, then any you've borrowed, then copies out on loan are lent, and any more are not in collection. Change any that aren't right, like cards in the post."
           confirm={labels.reviewDone}
-          onClose={() => setReviewing(false)}
+          onClose={(deck) => (setReviewing(false), deck && draft.setTracking(true))}
+          onSkip={() => (setReviewing(false), draft.setTracking(false))}
         />
       )}
     </>
   )
 }
 
-function Browser({ draft }: { draft: DeckDraft }) {
+function Browser({ draft, onAdd }: { draft: DeckDraft; onAdd?: (cardId: string) => void }) {
+  const compact = !useMinWidth(640)
   return (
     <Tabs value={draft.browse} onValueChange={(v) => draft.setBrowse(v as Browse)} className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* Five steps outgrow a phone: the list scrolls sideways rather than wrapping. */}
-      <div className="-m-1 shrink-0 overflow-x-auto p-1">
-        <TabsList aria-label={labels.browseDeckCards}>
-          {BROWSE.map((b) => (
-            <TabsTab key={b.value} value={b.value}>
-              {b.label}
-            </TabsTab>
-          ))}
-        </TabsList>
+      {/* The steps and the filters, one head that stays at the top of the window while the cards scroll under it on a
+          phone (data-browse-head, globals.css). */}
+      <div data-browse-head="" className="flex shrink-0 flex-col gap-3">
+        {/* Five steps outgrow a phone: there they're a sheet opened from the start of the filters row (Filters). */}
+        {!compact && (
+          <div className="-m-1 shrink-0 overflow-x-auto p-1">
+            <TabsList aria-label={labels.browseDeckCards}>
+              {BROWSE.map((b) => (
+                <TabsTab key={b.value} value={b.value}>
+                  {b.label}
+                </TabsTab>
+              ))}
+            </TabsList>
+          </div>
+        )}
+        <Filters draft={draft} />
       </div>
       {BROWSE.map((b) => (
         <TabsPanel key={b.value} value={b.value} className="flex min-h-0 flex-1 flex-col gap-3">
-          <Filters draft={draft} />
-          <Results draft={draft} browse={b.value} />
+          <Results draft={draft} browse={b.value} onAdd={onAdd} />
         </TabsPanel>
       ))}
     </Tabs>
@@ -347,12 +459,15 @@ function DeckCard({
   view,
   select,
   viewOnly,
+  dense,
 }: {
   draft: DeckDraft
   lines: DraftLine[]
   view: DeckView
   select?: { picked: boolean; toggle: () => void }
   viewOnly?: boolean
+  /** A phone: the list's lines are one bare row each (CardLine). */
+  dense?: boolean
 }) {
   const [{ card, zone: deckZone }] = lines
   const versions = draft.versions(card)
@@ -363,8 +478,9 @@ function DeckCard({
   const quantity = lines.reduce((sum, l) => sum + l.quantity, 0)
   const copies = (status: DeckStatus) => lines.find((l) => l.status === status)?.quantity ?? 0
   const held = STATUSES.filter((s) => copies(s.status) > 0)
-  // One tag per status; a card split across statuses gives each its copies ("2 ✓" over "1 🕒").
-  const tags = held.map(({ status, label }) => {
+  // One tag per status; a card split across statuses gives each its copies ("2 ✓" over "1 🕒"). None when the deck
+  // doesn't track.
+  const tags = (draft.tracking ? held : []).map(({ status, label }) => {
     const Icon = STATUS_ICONS[status]
     const title = held.length > 1 ? `${copies(status)} ${label.toLowerCase()}` : label
     const text = (
@@ -389,8 +505,8 @@ function DeckCard({
   const max = draft.maxCopies(card, deckZone)
   const editTotal = Object.values(edit.copies).reduce((sum, n) => sum + n, 0)
   const single = STATUSES.find((s) => edit.copies[s.status] > 0)?.status ?? "available"
-  // Someone else's deck (draft.readOnly): the dialog only shows the card, larger.
-  const { readOnly } = draft
+  // Someone else's deck (draft.readOnly), or viewing one that doesn't track: the dialog only shows the card, larger.
+  const readOnly = draft.readOnly || (viewOnly && !draft.tracking)
   const menu = (
     <DialogTrigger render={<Button size="icon-sm" aria-label={labels.deckCard(card.name, zone)} />}>
       {readOnly ? <EyeIcon aria-hidden="true" /> : <PencilIcon aria-hidden="true" />}
@@ -420,7 +536,7 @@ function DeckCard({
           seed={cardKeyOf(lines[0])}
           copies={quantity}
           role="img"
-          aria-label={`${counted ? `${quantity} × ` : ""}${card.name}: ${tags.map((t) => t.title).join(", ")}`}
+          aria-label={`${counted ? `${quantity} × ` : ""}${card.name}${tags.length ? `: ${tags.map((t) => t.title).join(", ")}` : ""}`}
         />
       ) : view === "grid" ? (
         <CardStamp
@@ -437,6 +553,7 @@ function DeckCard({
           count={counted ? quantity : undefined}
           tags={tags}
           wide={viewOnly}
+          dense={dense}
           data-champion={champion}
           {...(picking || { action: menu })}
         />
@@ -478,6 +595,15 @@ function DeckCard({
                 <div role="group" aria-label={labels.cardStatuses(card.name)} className="flex flex-1 flex-col items-start justify-between gap-2">
                   <StatusChips name={card.name} copies={edit.copies} onShift={(status, by) => setEdit({ ...edit, copies: shiftCopy(edit.copies, status, by) })} />
                 </div>
+              ) : counted && !draft.tracking ? (
+                // Not tracking: just the copies; new ones take the status the others have (statuses stay out of sight).
+                <Copies
+                  label={labels.deckCopies(card.name, zone)}
+                  min={0}
+                  max={max}
+                  value={editTotal}
+                  onValueChange={(n) => setEdit({ ...edit, copies: resizeCopies(edit.copies, n) })}
+                />
               ) : counted ? (
                 // Copies in each status, one row each: icon, name, stepper, the steppers lined up in one column. Capped at
                 // 3 of a name across champion, main deck and sideboard (runes at the 12 of the rune deck); at the cap,
@@ -499,7 +625,7 @@ function DeckCard({
                   ))}
                 </div>
               ) : (
-                <ChoiceSelect
+                draft.tracking && <ChoiceSelect
                   label={labels.cardStatus}
                   options={STATUSES.map((s) => ({ value: s.status, label: s.label, icon: <StatusIcon status={s.status} /> }))}
                   value={single}
@@ -637,12 +763,15 @@ function ReviewStatuses({
   intro,
   confirm,
   onClose,
+  onSkip,
 }: {
   draft: DeckDraft
   title: string
   intro: string
   confirm: string
   onClose: (deck?: DraftLine[]) => void
+  /** Leaves the statuses as the collection set them and stops the deck showing them. */
+  onSkip: () => void
 }) {
   // The cards as they were on opening: editing a status mustn't drop a row that no longer needs a look.
   const [groups] = useState(draft.toReview)
@@ -690,6 +819,7 @@ function ReviewStatuses({
           </ul>
           <DialogFooter>
             <DialogClose render={<Button />}>Cancel</DialogClose>
+            <Button onClick={onSkip}>{labels.skipTracking}</Button>
             <Button
               variant="primary"
               onClick={() => onClose(draft.setCards(groups.map((lines, i) => ({ card: lines[0].card, zone: lines[0].zone, copies: edits[i] }))))}
@@ -740,7 +870,9 @@ function EditPicked({
           <DialogHeader>
             <DialogTitle>{viewOnly ? labels.setPickedStatusTitle(cards) : labels.editPickedTitle(cards)}</DialogTitle>
             <DialogDescription>
-              {viewOnly ? "Pick one status for all their copies, like Available once they've arrived." : "Set how many of each stay in the deck, and one status for all their copies."}
+              {viewOnly
+                ? "Pick one status for all their copies, like Available once they've arrived."
+                : `Set how many of each stay in the deck${draft.tracking ? ", and one status for all their copies" : ""}.`}
             </DialogDescription>
           </DialogHeader>
           {/* One column that scrolls, so a long pick stays inside the window. */}
@@ -766,6 +898,7 @@ function EditPicked({
               )
             })}
           </ul>
+          {draft.tracking && (
           <div role="group" aria-label={labels.statusForAll} className="flex flex-col gap-2">
             <span>{labels.statusForAll}</span>
             <div className="flex flex-wrap gap-1.5">
@@ -784,6 +917,7 @@ function EditPicked({
               ))}
             </div>
           </div>
+          )}
           {!viewOnly && (
             <Note warn>
               {`This updates ${cards} in one go.` + (leaving ? ` ${leaving === 1 ? "1 card" : `${leaving} cards`} at 0 leave the deck.` : "")}
@@ -810,25 +944,39 @@ function EditPicked({
 function useDeckPaneView() {
   // Narrows the cards shown to some statuses (none picked shows every card); the counts stay the whole deck's.
   const [statuses, setStatuses] = useState<DeckStatus[]>([])
+  // The builder keeps its status filters folded behind one key until wanted; the viewer shows them.
+  const [statusesOpen, setStatusesOpen] = useState(false)
+  // What keeps the deck from being legal, folded behind one key until wanted.
+  const [issuesOpen, setIssuesOpen] = useState(false)
   const [view, setView] = useState<Exclude<DeckView, "table">>("grid")
   // On the table: the deck and sample hand as cards on a playmat, a mode of its own across the tabs.
   const [onTable, setOnTable] = useState(false)
   // Narrows the cards shown by name and colour too: the legend's colours once there is one.
   const [query, setQuery] = useState("")
   const [domains, setDomains] = useState<string[]>([])
+  const [types, setTypes] = useState<string[]>([])
   const [byType, setByType] = useState(false)
   // Picking several cards to edit or delete at once. Cards are picked by their key, so a pick outlives filtering.
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
-  return { statuses, setStatuses, view, setView, onTable, setOnTable, query, setQuery, domains, setDomains, byType, setByType, selecting, setSelecting, picked, setPicked }
+  return {
+    ...{ statusesOpen, setStatusesOpen, issuesOpen, setIssuesOpen, statuses, setStatuses, view, setView, onTable, setOnTable, query, setQuery, domains, setDomains },
+    ...{ types, setTypes, byType, setByType, selecting, setSelecting, picked, setPicked },
+  }
 }
 
 function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: boolean; pane: ReturnType<typeof useDeckPaneView> }) {
   const { problems } = draft.issues
-  const { statuses, setStatuses, view, setView, onTable, query, setQuery, domains, setDomains, byType, setByType, selecting, setSelecting, picked, setPicked } = pane
+  const { statuses, setStatuses, view, setView, onTable, query, setQuery, domains, setDomains, types, setTypes, byType, setByType, selecting, setSelecting, picked, setPicked } = pane
+  // On the table the toolbar (and its key) steps aside, so the filters show.
+  const showStatuses = viewOnly || onTable || pane.statusesOpen || statuses.length > 0
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const domainChoices = draft.legend ? DOMAINS.filter((d) => draft.legend?.domains?.includes(d)) : DOMAINS
   const [editing, setEditing] = useState(false)
+  // A phone's toolbar (below sm): icon keys, the search opening in their place.
+  const compact = !useMinWidth(640)
+  const [searching, setSearching] = useState(false)
+  const searchOpen = searching || query !== ""
   const toggleSelecting = (on: boolean) => {
     setSelecting(on)
     setPicked([])
@@ -846,6 +994,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
           lines={group}
           view={as}
           viewOnly={viewOnly}
+          dense={compact}
           select={selecting && as !== "table" ? { picked: on, toggle: () => setPicked(on ? picked.filter((k) => k !== key) : [...picked, key]) } : undefined}
         />
       </li>
@@ -863,13 +1012,12 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
         tracks
           ? "grid shrink-0 grid-flow-col gap-2"
           : view === "list"
-            ? // The viewer's one-row lines need a phone's whole width.
-              viewOnly
-              ? "grid gap-2 sm:grid-cols-2"
-              : "grid grid-cols-2 gap-2"
+            ? // A phone's lines are a decklist's, one a row down its whole width, with no gap between them.
+              "grid sm:grid-cols-2 sm:gap-2"
             : landscape && viewOnly
               ? "grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
-              : "grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2"
+              : // A phone fits four or five a row.
+                "grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]"
       }
     >
       {groups.map((group) => deckCard(group, view))}
@@ -879,9 +1027,10 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
     draft.lines.filter((l) => zones.includes(l.zone)).sort((a, b) => zones.indexOf(a.zone) - zones.indexOf(b.zone))
   // A card's lines in one zone (one per status) show as one card; the status filters keep it when any copy matches.
   const matches = (group: DraftLine[]) =>
-    (!statuses.length || group.some((l) => statuses.includes(l.status))) &&
+    (!draft.tracking || !statuses.length || group.some((l) => statuses.includes(l.status))) &&
     words.every((w) => group[0].card.name.toLowerCase().includes(w)) &&
-    (!domains.length || domains.some((d) => group[0].card.domains?.includes(d)))
+    (!domains.length || domains.some((d) => group[0].card.domains?.includes(d))) &&
+    (!types.length || types.includes(group[0].card.type ?? ""))
   const groupsIn = (zones: DeckZone[]) => [...Map.groupBy(linesIn(zones), cardKeyOf).values()]
   const shownIn = (zones: DeckZone[]) => groupsIn(zones).filter(matches)
   // The main deck's and sideboard's copies over what they hold, "39/40"; other zones go uncounted in the viewer.
@@ -902,7 +1051,8 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
           <DeckLabel label={label} count={countFor(zones)} />
         ) : (
           <div className="flex flex-wrap gap-1.5">
-            {ZONES.filter((z) => zones.includes(z.zone)).map(({ zone, label: name, size }) => {
+            {/* The legend and chosen champion show as their one card; counting them says nothing more. */}
+            {ZONES.filter((z) => zones.includes(z.zone) && z.zone !== "legend" && z.zone !== "champion").map(({ zone, label: name, size }) => {
               const count = lines.filter((l) => l.zone === zone).reduce((sum, l) => sum + l.quantity, 0)
               return (
                 <Badge key={zone} variant={count === size ? "default" : count > size ? "destructive" : "outline"}>
@@ -990,107 +1140,41 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
       </div>
     </Playmat>
   )
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* The viewer puts the search and the filters on one line on a wide window, leaving the cards more height. */}
-      <div className={viewOnly ? "flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center" : "contents"}>
-      {/* Viewing on a wide window, the search is a set width so the colour, view and Select controls sit beside it on
-          the left, and the status filters go to the right. */}
-      <div className={cn("flex shrink-0 items-center gap-1.5", viewOnly && "min-w-0")}>
-        <Field className={cn("min-w-0 flex-1", viewOnly && "lg:w-72 lg:flex-none")}>
-          <FieldLabel className="sr-only">{labels.searchDeck}</FieldLabel>
-          <SearchInput value={query} onValueChange={setQuery} placeholder={labels.searchDeck} />
-        </Field>
-        {domainChoices.map((d) => {
-          const on = domains.includes(d)
-          return (
-            <Button
-              key={d}
-              size="icon-lg"
-              variant={on ? "primary" : "default"}
-              aria-pressed={on}
-              aria-label={labels.filterDeckColour(d)}
-              title={d}
-              onClick={() => setDomains(on ? domains.filter((x) => x !== d) : [...domains, d])}
-            >
-              <DomainIcon domain={d} />
-            </Button>
-          )
-        })}
-      </div>
-      <div className={cn("flex shrink-0 flex-col gap-2", viewOnly && "lg:flex-1 lg:flex-row lg:items-center")}>
-      {/* The table lays the deck out its own way and is only for looking, so the grid's views, grouping and picking step
-          aside; the filters stay. */}
-      {!onTable && (
-      <div className="flex flex-wrap items-center gap-1.5 lg:mr-auto">
-        <div role="group" aria-label={labels.deckView} className="flex gap-1">
-          {(["grid", "list"] as const).map((v) => (
-            <Button
-              key={v}
-              size="icon-sm"
-              variant={view === v ? "primary" : "default"}
-              aria-pressed={view === v}
-              aria-label={v === "grid" ? labels.deckAsGrid : labels.deckAsList}
-              onClick={() => setView(v)}
-            >
-              {v === "grid" ? <LayoutGridIcon aria-hidden="true" /> : <ListIcon aria-hidden="true" />}
-            </Button>
-          ))}
-        </div>
-        <Button
-          size="icon-sm"
-          className="ml-1"
-          variant={byType ? "primary" : "default"}
-          aria-pressed={byType}
-          aria-label={labels.groupByType}
-          title={labels.groupByType}
-          onClick={() => setByType(!byType)}
-        >
-          <ShapesIcon aria-hidden="true" />
-        </Button>
-        {/* Picking happens in this line, beside Select (a second click ends it and lets the picks go), so the deck below
-            keeps its height. */}
-        {!draft.readOnly && (
-        <div className="flex items-center gap-1.5">
-          <Button size="sm" variant={selecting ? "primary" : "default"} aria-pressed={selecting} onClick={() => toggleSelecting(!selecting)}>
-            <ListChecksIcon aria-hidden="true" />
-            {labels.selectCards}
+  const colourKeys = domainChoices.map((d) => {
+    const on = domains.includes(d)
+    return (
+      <Button
+        key={d}
+        size="icon-lg"
+        variant={on ? "primary" : "default"}
+        aria-pressed={on}
+        aria-label={labels.filterDeckColour(d)}
+        title={d}
+        onClick={() => setDomains(on ? domains.filter((x) => x !== d) : [...domains, d])}
+      >
+        <DomainIcon domain={d} />
+      </Button>
+    )
+  })
+  // Units, spells and gear: on a phone, in the filters sheet. Picking any leaves out the cards of no type picked (the
+  // legend, runes and battlefields too).
+  const typeKeys = (
+    <div role="group" aria-label={labels.filterType} className="flex flex-wrap gap-1.5">
+      {CARD_TYPES.map((t) => {
+        const on = types.includes(t)
+        return (
+          <Button key={t} size="sm" variant={on ? "primary" : "default"} aria-pressed={on} onClick={() => setTypes(on ? types.filter((x) => x !== t) : [...types, t])}>
+            {TYPE_SERIES[t].label}
           </Button>
-          {selecting && (
-            <div role="group" aria-label={labels.selection} className="flex items-center gap-1.5">
-              <Badge variant="secondary">{labels.pickedCount(pickedGroups.length)}</Badge>
-              <Button size="sm" disabled={pickedGroups.length === 0} onClick={() => setEditing(true)}>
-                <PencilIcon aria-hidden="true" />
-                {viewOnly ? labels.setPickedStatus : labels.editPicked}
-              </Button>
-              {!viewOnly && (
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={pickedGroups.length === 0}
-                  onClick={() => {
-                    for (const [line] of pickedGroups) draft.remove(line.card, line.zone)
-                    setPicked([])
-                  }}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                  {labels.deletePicked}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-        )}
-      </div>
-      )}
-        {/* Six statuses don't fit by name, so each filter is its icon and the deck's copies in that status; the name shows
-            on hover and to screen readers. They get a row of their own, evenly spaced (one row that scrolls sideways on a
-            phone, where six may not fit), and sit beside the other controls only in the viewer on a wide window. */}
-        <div
-          role="group"
-          aria-label={labels.statusFilters}
-          className={cn("flex gap-1.5 max-sm:-m-1 max-sm:overflow-x-auto max-sm:p-1 sm:grid sm:grid-cols-6", viewOnly && "lg:flex")}
-        >
+        )
+      })}
+    </div>
+  )
+  // Six statuses don't fit by name, so each filter is its icon and the deck's copies in that status; the name shows on
+  // hover and to screen readers.
+  const statusKeys = (className: string) =>
+    draft.tracking && (
+      <div id="deck-status-filters" role="group" aria-label={labels.statusFilters} className={className}>
         {STATUSES.map(({ status, label }) => {
           const on = statuses.includes(status)
           const copies = draft.lines.filter((l) => l.status === status).reduce((sum, l) => sum + l.quantity, 0)
@@ -1098,7 +1182,6 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
             <Button
               key={status}
               size="sm"
-              className="max-sm:flex-1"
               variant={on ? "primary" : "default"}
               aria-pressed={on}
               aria-label={labels.filterStatus(label)}
@@ -1110,9 +1193,200 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
             </Button>
           )
         })}
+      </div>
+    )
+  // The owner turns the deck's statuses on or off: viewing saves it straight away, building with the deck.
+  const trackSwitch = !draft.readOnly && (
+    <SwitchField
+      label={labels.trackCards}
+      description={compact ? labels.trackExplained : undefined}
+      checked={draft.tracking}
+      onCheckedChange={viewOnly ? draft.saveTracking : draft.setTracking}
+    />
+  )
+  const modeKeys = (
+    <div role="group" aria-label={labels.deckView} className="flex gap-1">
+      {(["grid", "list"] as const).map((v) => (
+        <Button
+          key={v}
+          size="icon-sm"
+          variant={view === v ? "primary" : "default"}
+          aria-pressed={view === v}
+          aria-label={v === "grid" ? labels.deckAsGrid : labels.deckAsList}
+          onClick={() => setView(v)}
+        >
+          {v === "grid" ? <LayoutGridIcon aria-hidden="true" /> : <ListIcon aria-hidden="true" />}
+        </Button>
+      ))}
+    </div>
+  )
+  const groupKey = (
+    <Button
+      size="icon-sm"
+      variant={byType ? "primary" : "default"}
+      aria-pressed={byType}
+      aria-label={labels.groupByType}
+      title={labels.groupByType}
+      onClick={() => setByType(!byType)}
+    >
+      <ShapesIcon aria-hidden="true" />
+    </Button>
+  )
+  // Picking happens in the toolbar, beside Select (a second click ends it and lets the picks go), so the deck below keeps
+  // its height. It wraps: on a narrow pane the picks' count and keys take the next line instead of running past its edge.
+  // Viewing, picking only sets a status, so it goes with the statuses. On a phone, Select is its icon, and the picks'
+  // count and keys slide open in a row of their own under the toolbar (selectionRow).
+  const canSelect = !draft.readOnly && (!viewOnly || draft.tracking)
+  const selection = (
+    <div role="group" aria-label={labels.selection} className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="secondary">{labels.pickedCount(pickedGroups.length)}</Badge>
+      <Button size="sm" disabled={pickedGroups.length === 0} onClick={() => setEditing(true)}>
+        <PencilIcon aria-hidden="true" />
+        {viewOnly ? labels.setPickedStatus : labels.editPicked}
+      </Button>
+      {!viewOnly && (
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={pickedGroups.length === 0}
+          onClick={() => {
+            for (const [line] of pickedGroups) draft.remove(line.card, line.zone)
+            setPicked([])
+          }}
+        >
+          <Trash2Icon aria-hidden="true" />
+          {labels.deletePicked}
+        </Button>
+      )}
+    </div>
+  )
+  // Kept in the page while closed so it can fold away (data-reveal, globals.css); hidden from everyone meanwhile.
+  const selectionRow = canSelect && !onTable && (
+    <div data-reveal="" data-open={selecting ? "" : undefined} aria-hidden={!selecting} inert={!selecting}>
+      <div>
+        <div>{selection}</div>
+      </div>
+    </div>
+  )
+  const selectKeys = canSelect && (
+    <div className="flex max-w-full flex-wrap items-center gap-1.5">
+      <Button
+        size={compact ? "icon-sm" : "sm"}
+        variant={selecting ? "primary" : "default"}
+        aria-pressed={selecting}
+        aria-label={labels.selectCards}
+        onClick={() => toggleSelecting(!selecting)}
+      >
+        <SquareCheckBigIcon aria-hidden="true" />
+        {!compact && labels.selectCards}
+      </Button>
+      {!compact && selecting && selection}
+    </div>
+  )
+  // What still keeps the deck from being legal, folded behind one key (data-warn-key, globals.css): at the pane's foot,
+  // or on a phone, as its icon in the toolbar.
+  const problemsKey = problems.length > 0 && (
+    <Button
+      size={compact ? "icon-sm" : "sm"}
+      data-warn-key=""
+      className={compact ? undefined : "shrink-0 self-start"}
+      aria-label={labels.invalidDeckTitle}
+      aria-expanded={pane.issuesOpen}
+      aria-controls="deck-issues"
+      onClick={() => pane.setIssuesOpen(!pane.issuesOpen)}
+    >
+      <TriangleAlertIcon aria-hidden="true" />
+      {!compact && labels.invalidDeckTitle}
+      {!compact && (pane.issuesOpen ? <ChevronUpIcon aria-hidden="true" /> : <ChevronDownIcon aria-hidden="true" />)}
+    </Button>
+  )
+  const filtersOn = types.length + domains.length + (draft.tracking ? statuses.length : 0)
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {compact ? (
+        // A phone keeps the controls to one row of icon keys, leaving the height to the cards: the search opens in their
+        // place, and the colour and status filters and the Track switch are in a sheet. (The table is only from sm.)
+        <div className="flex shrink-0 flex-col">
+        {searchOpen ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Field className="min-w-0 flex-1">
+              <FieldLabel className="sr-only">{labels.searchDeck}</FieldLabel>
+              <SearchInput autoFocus value={query} onValueChange={setQuery} placeholder={labels.searchDeck} />
+            </Field>
+            <Button size="icon" aria-label={labels.closeSearch} onClick={() => (setQuery(""), setSearching(false))}>
+              <XIcon aria-hidden="true" />
+            </Button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button size="icon-sm" aria-label={labels.searchDeck} onClick={() => setSearching(true)}>
+              <SearchIcon aria-hidden="true" />
+            </Button>
+            <Popover>
+              <PopoverTrigger render={<Button size="icon-sm" variant={filtersOn ? "primary" : "default"} aria-label={labels.deckFilters(filtersOn)} />}>
+                <FunnelIcon aria-hidden="true" />
+              </PopoverTrigger>
+              <PopoverContent>
+                <PopoverTitle>{labels.deckFilters(0)}</PopoverTitle>
+                <div className="flex flex-col gap-4 pt-3">
+                  {typeKeys}
+                  <div className="flex flex-wrap gap-1.5">{colourKeys}</div>
+                  {trackSwitch}
+                  {statusKeys("grid grid-cols-3 gap-1.5")}
+                </div>
+              </PopoverContent>
+            </Popover>
+            {!onTable && modeKeys}
+            {/* The deck's state and what to do with it keep the right end. */}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+              {problemsKey}
+              {!onTable && selectKeys}
+              {!onTable && groupKey}
+            </div>
+          </div>
+        )}
+        {selectionRow}
         </div>
+      ) : (
+      // The viewer puts the search and the filters on one line on a wide window, leaving the cards more height.
+      <div className={viewOnly ? "flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center" : "contents"}>
+      {/* Viewing on a wide window, the search is a set width so the colour, view and Select controls sit beside it on
+          the left, and the status filters go to the right. */}
+      <div className={cn("flex shrink-0 items-center gap-1.5", viewOnly && "min-w-0")}>
+        <Field className={cn("min-w-0 flex-1", viewOnly && "lg:w-72 lg:flex-none")}>
+          <FieldLabel className="sr-only">{labels.searchDeck}</FieldLabel>
+          <SearchInput value={query} onValueChange={setQuery} placeholder={labels.searchDeck} />
+        </Field>
+        {colourKeys}
+      </div>
+      <div className={cn("flex shrink-0 flex-col gap-2", viewOnly && "lg:flex-1 lg:flex-row lg:items-center")}>
+      {/* The table lays the deck out its own way and is only for looking, so the grid's views, grouping and picking step
+          aside; the filters stay. */}
+      {!onTable && (
+      // The controls wrap among themselves; the Track switch keeps the end of the first line.
+      <div className="flex items-center gap-1.5 lg:mr-auto">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        {modeKeys}
+        {groupKey}
+        {/* The builder's status filters fold away behind this key; a filter left on keeps them showing. */}
+        {!viewOnly && draft.tracking && (
+          <Button size="sm" aria-expanded={showStatuses} aria-controls="deck-status-filters" onClick={() => pane.setStatusesOpen(!showStatuses)}>
+            <FunnelIcon aria-hidden="true" />
+            {labels.statusFiltersKey}
+            {statuses.length > 0 && <Badge>{statuses.length}</Badge>}
+          </Button>
+        )}
+        {selectKeys}
+      </div>
+        {trackSwitch && <div className="shrink-0">{trackSwitch}</div>}
+      </div>
+      )}
+        {/* The status filters get a row of their own, six even columns, and sit beside the other controls only in the
+            viewer on a wide window. */}
+        {showStatuses && statusKeys(cn("grid grid-cols-6 gap-1.5", viewOnly && "lg:flex"))}
       </div>
       </div>
+      )}
       {editing && (
         <EditPicked
           draft={draft}
@@ -1129,19 +1403,14 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
       ) : fitted ? (
         <FitDeck lead={fitLead} sections={fitSections} list={list} lines={view === "list"} />
       ) : (
-        // Scrolls inside only where it has a height (the viewer's dialog, the builder from lg up); below, a scroll box
-        // would catch swipes on the cards and keep the page from scrolling.
-        <div
-          className={cn(
-            "relative -m-1 mt-2 flex min-h-0 flex-col gap-7 p-1 lg:flex-1",
-            viewOnly ? "overflow-y-auto overscroll-contain" : "lg:overflow-y-auto lg:overscroll-contain"
-          )}
-        >
+        <div className="relative -m-1 mt-2 flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto overscroll-contain p-1">
           {SECTIONS.map(section)}
         </div>
       )}
-      {problems.length > 0 && (
-        <Note warn title={labels.invalidDeckTitle}>
+      {!compact && problemsKey}
+      {problems.length > 0 && pane.issuesOpen && (
+        <div id="deck-issues" className="shrink-0">
+        <Note warn>
           {/* A problem about one card starts with its name ("Lillia, Fae Fawn: at most 3 copies…"), which stands out. */}
           {problems.map((problem, i) => {
             const at = problem.indexOf(": ")
@@ -1154,6 +1423,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
           })}
           {!viewOnly && " It saves anyway, marked invalid in your decks until it’s complete."}
         </Note>
+        </div>
       )}
     </div>
   )
@@ -1461,7 +1731,7 @@ function DeckStats({ draft, viewOnly }: { draft: DeckDraft; viewOnly?: boolean }
   const hasUnits = zones.some((z) => z.stats.types.find((t) => t.type === "Unit")!.copies > 0)
   return (
     // data-deck-stats: the charts' height and the sections' look (globals.css). Columns follow the pane, not the window.
-    <div data-deck-stats="" className={panelScroll(viewOnly)}>
+    <div data-deck-stats="" className={PANEL_SCROLL}>
       <div className="flex flex-col gap-10 pb-4">
         {zones.some((z) => z.stats.unsynced) && <Note>{labels.costsNotSynced}</Note>}
         <StatsSection title={labels.statsCosts}>
@@ -1615,7 +1885,7 @@ function NameWithColours({ name, card }: { name: string; card: DraftLine["card"]
     two, and the runes channelled on turn 1 off the shuffled rune deck (two going first, three on the draw). Beside them,
     the odds of drawing each card still in the deck by the next turns and the runes to expect by then. The hand's
     controls lead the hand; the draws per turn head the odds, the only thing they change. */
-function SampleHand({ draft, onTable, viewOnly }: { draft: DeckDraft; onTable?: boolean; viewOnly?: boolean }) {
+function SampleHand({ draft, onTable }: { draft: DeckDraft; onTable?: boolean }) {
   const main = draft.lines.filter((l) => l.zone === "main")
   const runeDeck = draft.lines.filter((l) => l.zone === "rune")
   const hand = useSampleHand(main, runeDeck, (c) => c._id)
@@ -1644,7 +1914,7 @@ function SampleHand({ draft, onTable, viewOnly }: { draft: DeckDraft; onTable?: 
     return <li key={id}>{onTable ? <TableCard card={card} seed={`hand${id}`} {...press} /> : <CardStamp card={card} large {...press} />}</li>
   }
   return (
-    <DeckCardCap className={panelScroll(viewOnly)}>
+    <DeckCardCap className={PANEL_SCROLL}>
       {/* One column scrolls as a whole; at two columns the panel never grows past the window, and each column (the hand,
           the draw odds) scrolls inside it. */}
       <div className="grid items-start gap-x-10 gap-y-10 pb-4 @3xl:h-full @3xl:grid-cols-[2fr_1fr] @3xl:grid-rows-[minmax(0,1fr)] @3xl:pb-0">
@@ -1671,7 +1941,7 @@ function SampleHand({ draft, onTable, viewOnly }: { draft: DeckDraft; onTable?: 
               }}
             >
               <RefreshCwIcon aria-hidden="true" />
-              {hand.mulliganed ? labels.mulliganUsed : labels.mulligan(picked.length)}
+              {labels.mulligan}
             </Button>
             {/* Who goes first sets the runes on turn 1: the player on the draw channels one more. One of two, so a switch,
                 short enough to share the line with the hand's keys on a phone. */}
@@ -1795,10 +2065,8 @@ function SampleHand({ draft, onTable, viewOnly }: { draft: DeckDraft; onTable?: 
   )
 }
 
-/** A deck panel's scrolling: inside the panel where it has a height (the viewer's dialog, the builder from lg up); below
-    that in the builder the page scrolls, as a scroll box there would catch swipes and keep the page still. */
-const panelScroll = (viewOnly?: boolean) =>
-  cn("@container -m-1 min-h-0 flex-1 p-1", viewOnly ? "overflow-y-auto overscroll-contain" : "lg:overflow-y-auto lg:overscroll-contain")
+/** A deck panel's scrolling: inside the panel, which the builder and the viewer fit to the window. */
+const PANEL_SCROLL = "@container -m-1 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
 
 /** A deck panel whose cards stay no larger than a full deck's would in it (--deck-card, a card's width), as the
     viewer's whole-deck view sizes them. Only from lg up, where the panel has a height of its own; below, the page
@@ -1826,8 +2094,10 @@ const DECK_TABS = [
 function TableToggle({ pane }: { pane: ReturnType<typeof useDeckPaneView> }) {
   return (
     <Tip label={labels.onTheTable}>
+      {/* Only from sm up (a tablet or wider): a phone has no room for a table of cards. */}
       <Button
         size="icon-sm"
+        className="max-sm:hidden"
         variant={pane.onTable ? "primary" : "default"}
         aria-pressed={pane.onTable}
         aria-label={labels.onTheTable}
@@ -1841,9 +2111,10 @@ function TableToggle({ pane }: { pane: ReturnType<typeof useDeckPaneView> }) {
 
 function DeckTabList() {
   return (
-    <TabsList aria-label={labels.deckTabs}>
+    // A phone's whole width, the three tabs sharing it (data-deck-tabs stretches the key's copy of the labels to match).
+    <TabsList aria-label={labels.deckTabs} data-deck-tabs="" className="max-sm:w-full">
       {DECK_TABS.map((t) => (
-        <TabsTab key={t.value} value={t.value}>
+        <TabsTab key={t.value} value={t.value} className="max-sm:flex-1">
           {t.label}
         </TabsTab>
       ))}
@@ -1853,46 +2124,152 @@ function DeckTabList() {
 
 type BuilderSide = "browse" | "deck"
 
-/** Below lg the builder shows one side at a time, the cards to add or the deck, switched by a key that stays at the top
-    of the window. The deck's key counts its cards and the count swells as one goes in (data-bump, globals.css), so an
-    add reads without leaving the cards. Each side keeps its own scroll, so a look at the deck doesn't lose the place. */
+/** Below lg the builder shows one side at a time, the cards to add or the deck, with the other as a strip at its edge
+    (data-builder, globals.css) that slides it in. Each side scrolls inside itself and stays laid out while hidden,
+    so a look at the deck doesn't lose the place; focus goes to the side shown, and with motion allowed it slides in from the strip's edge. */
 function useBuilderSide() {
   const [side, setSide] = useState<BuilderSide>("browse")
-  const anchor = useRef<HTMLDivElement>(null)
-  const scrolls = useRef<Record<BuilderSide, number>>({ browse: 0, deck: 0 })
-  const page = () => anchor.current?.closest("main")
+  const root = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
   useLayoutEffect(() => {
-    const main = page()
-    if (main) main.scrollTop = scrolls.current[side]
+    const shown = moved.current && root.current?.querySelector<HTMLElement>(`[data-builder-pane="${side}"]`)
+    if (!shown) return
+    shown.focus({ preventScroll: true })
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+      shown.animate?.(
+        { translate: [`${side === "deck" ? 3 : -3}rem 0`, "0 0"], opacity: [0.3, 1] },
+        { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+      )
   }, [side])
   return {
     side,
-    anchor,
+    root,
     show(next: BuilderSide) {
-      const main = page()
-      if (main) scrolls.current[side] = main.scrollTop
+      moved.current = true
       setSide(next)
     },
   }
 }
 
-function BuilderSwitch({ side, show, count }: { side: BuilderSide; show: (next: BuilderSide) => void; count: number }) {
-  const bump = useBump<HTMLSpanElement>(count)
+/** The deck's parts the strip counts, each against what it holds complete. The legend is one card and goes unsaid. */
+const DECK_PARTS: { label: string; zones: DeckZone[]; size: number }[] = [
+  { label: "Main", zones: ["champion", "main"], size: 40 },
+  { label: "Runes", zones: ["rune"], size: 12 },
+  { label: "Fields", zones: ["battlefield"], size: 3 },
+  { label: "Side", zones: ["side"], size: 10 },
+]
+const partCount = (lines: DraftLine[], zones: DeckZone[]) => lines.filter((l) => zones.includes(l.zone)).reduce((n, l) => n + l.quantity, 0)
+/** What each building step fills, for its count in a phone's steps sheet: the cards step counts the main deck as the strip does. */
+const STEP_PARTS: Record<Browse, { zones: DeckZone[]; size: number }> = {
+  legend: { zones: ["legend"], size: 1 },
+  champion: { zones: ["champion"], size: 1 },
+  cards: DECK_PARTS[0],
+  rune: DECK_PARTS[1],
+  battlefield: DECK_PARTS[2],
+}
+// Enough thumbnails to fill a strip down a tall phone; the strip clips the rest.
+const RECENT = 12
+
+/** What the last change to the deck did: the cards that went in most recently, newest first (the deck's last lines to
+    begin with), and a sentence for screen readers. A change of many cards at once (an import) says nothing. Kept from
+    the previous render's lines, the way React has a component remember what it last saw. */
+function useDeckChanges(lines: DraftLine[]) {
+  const recentOf = (ls: DraftLine[]) => [...new Map(ls.toReversed().map((l) => [baseName(l.card.name), l.card])).values()].slice(0, RECENT)
+  const [seen, setSeen] = useState(lines)
+  const [recent, setRecent] = useState(() => recentOf(lines))
+  const [message, setMessage] = useState("")
+  if (lines !== seen) {
+    setSeen(lines)
+    // A card's copies in a zone, every status line together, as one count.
+    const byCard = (ls: DraftLine[]) => Map.groupBy(ls, (l) => `${baseName(l.card.name)}|${l.zone}`)
+    const copies = (ls?: DraftLine[]) => (ls ?? []).reduce((n, l) => n + l.quantity, 0)
+    const [was, now] = [byCard(seen), byCard(lines)]
+    const changed = [...new Set([...was.keys(), ...now.keys()])].filter((k) => copies(was.get(k)) !== copies(now.get(k)))
+    if (changed.length === 1) {
+      const [line] = now.get(changed[0]) ?? was.get(changed[0])!
+      const added = copies(now.get(changed[0])) > copies(was.get(changed[0]))
+      const part = DECK_PARTS.find((p) => p.zones.includes(line.zone))
+      setMessage(labels.deckChange(added, baseName(line.card.name), part && { ...part, count: partCount(lines, part.zones) }))
+      if (added) setRecent((cards) => [line.card, ...cards.filter((c) => baseName(c.name) !== baseName(line.card.name))].slice(0, RECENT))
+    }
+  }
+  return { recent, message }
+}
+
+/** The side not shown, as a strip at the edge of the one that is (below lg): one key that slides it in. The deck's strip
+    sums it up, its count (swelling as cards go in) per part and the cards that went in last; the cards' strip says what
+    browsing has open. What's behind it fades out toward the edge, a side waiting to come in. */
+function BuilderStrip({ to, draft, recent, onShow }: { to: BuilderSide; draft: DeckDraft; recent: DraftLine["card"][]; onShow: () => void }) {
+  const total = draft.lines.reduce((n, l) => n + l.quantity, 0)
+  const bump = useBump<HTMLSpanElement>(total)
+  const thumbs = to === "deck" ? recent : draft.results.slice(0, RECENT)
   return (
-    <SegmentedControl aria-label={labels.builderSide} value={side} onValueChange={(v) => show(v as BuilderSide)} className="w-full">
-      <SegmentedControlItem value="browse" className="flex-1">
-        {labels.builderBrowse}
-      </SegmentedControlItem>
-      <SegmentedControlItem value="deck" className="flex-1">
-        <span ref={bump} className="flex items-center gap-2">
-          {labels.builderDeck}
-          <Badge data-count="">
-            <Roll text={String(count)} />
-          </Badge>
+    // The column holds the fade; the key rides down it (sticky), as a button's own content can't stick.
+    <div data-builder-strip={to}>
+      <Button variant="ghost" data-strip-key="" aria-label={to === "deck" ? labels.showDeck(total) : labels.showBrowse} onClick={onShow}>
+        <span data-strip-content="">
+          {to === "deck" ? (
+            <>
+              <span ref={bump} data-builder-landing="" data-strip-head="">
+                <GalleryHorizontalEndIcon aria-hidden="true" />
+                <Badge data-count="">
+                  <Roll text={String(total)} />
+                </Badge>
+              </span>
+              {DECK_PARTS.map(({ label, zones, size }) => {
+                const count = partCount(draft.lines, zones)
+                return (
+                  <span key={label} data-strip-stat="" data-done={count === size ? "" : undefined}>
+                    <span>
+                      <b>{count}</b>
+                      <small>/{size}</small>
+                    </span>
+                    <small>{label}</small>
+                  </span>
+                )
+              })}
+            </>
+          ) : (
+            <span data-strip-head="">
+              <PlusIcon aria-hidden="true" />
+              <small>{labels.builderBrowse}</small>
+              {draft.filters.query && <small data-strip-query="">“{draft.filters.query}”</small>}
+            </span>
+          )}
+          <span data-strip-thumbs="">
+            {thumbs.map((card) => (
+              <CardArt key={card._id} src={card.imageUrl} size={64} zoom={false} landscape={isLandscape(card)} className="h-auto w-full" />
+            ))}
+          </span>
         </span>
-      </SegmentedControlItem>
-    </SegmentedControl>
+      </Button>
+    </div>
   )
+}
+
+/** A copy of an added card's art flies from its tile into the deck's strip, so the add is seen to land there. Only while
+    the strip shows (below lg, browsing), and not with reduced motion. */
+function flyToDeck(cardId: string) {
+  const art = document.querySelector(`[data-browse-card="${cardId}"] [data-slot="card-art"] img`)
+  const to = document.querySelector("[data-builder-landing]")
+  if (!art?.animate || !to?.checkVisibility?.() || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
+  const [a, b] = [art.getBoundingClientRect(), to.getBoundingClientRect()]
+  const ghost = art.cloneNode() as HTMLImageElement
+  ghost.setAttribute("data-fly", "")
+  ghost.setAttribute("aria-hidden", "true")
+  Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` })
+  document.body.append(ghost)
+  const [dx, dy] = [b.left + b.width / 2 - (a.left + a.width / 2), b.top + b.height / 2 - (a.top + a.height / 2)]
+  ghost
+    .animate(
+      [
+        { transform: "none", opacity: 1 },
+        { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 24}px) scale(0.7) rotate(4deg)`, opacity: 1, offset: 0.4 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${Math.min(1, b.width / a.width)}) rotate(10deg)`, opacity: 0.2 },
+      ],
+      { duration: 560, easing: "cubic-bezier(0.4, 0, 0.2, 1)" }
+    )
+    .finished.finally(() => ghost.remove())
 }
 
 /** The builder, started from the saved deck (or empty for a new one). */
@@ -1901,19 +2278,27 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
   const pane = useDeckPaneView()
   const router = useRouter()
   const [reviewing, setReviewing] = useState(false)
-  const { side, anchor, show } = useBuilderSide()
+  const { side, root, show } = useBuilderSide()
+  const changes = useDeckChanges(draft.lines)
+  // On a phone Import and Cancel are icons (named by tooltips), so the keys share the title's line.
+  const roomy = useMinWidth(640)
   return (
     <>
       <PageHeader
         title={draft.title}
         rename={{ label: labels.renameDeck, value: draft.name, onChange: draft.setName }}
         actions={
-          <FloatingActions>
-            <ImportDialog draft={draft} />
-            <Button render={<Link href="/decks" />}>
-              <XIcon aria-hidden="true" className="lg:hidden" />
-              <span className="max-lg:sr-only">Cancel</span>
-            </Button>
+          <div className="flex shrink-0 gap-2">
+            <ImportDialog draft={draft} compact={!roomy} />
+            {roomy ? (
+              <Button render={<Link href="/decks" />}>Cancel</Button>
+            ) : (
+              <Tip label="Cancel">
+                <Button size="icon" aria-label="Cancel" render={<Link href="/decks" />}>
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </Tip>
+            )}
             {/* Straight to saving only when every copy is available and within the collection; otherwise a look over first. */}
             <Button
               variant="primary"
@@ -1929,35 +2314,43 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
                 confirm={labels.saveDeck}
                 onClose={async (deck) => {
                   setReviewing(false)
-                  if (deck && (await draft.save(deck))) router.push("/decks")
+                  if (deck && (await draft.save(deck, true))) router.push("/decks")
+                }}
+                onSkip={async () => {
+                  setReviewing(false)
+                  if (await draft.save(undefined, false)) router.push("/decks")
                 }}
               />
             )}
-          </FloatingActions>
+          </div>
         }
       />
       <ErrorAlert message={draft.error} />
-      {/* Below lg, one side at a time under the switch (useBuilderSide); the column lets the switch stick to the top while
-          either side scrolls. From lg up the column steps aside (contents) and both sides show. */}
-      <div ref={anchor} className="flex min-w-0 flex-col gap-4 lg:contents">
-        <div className="sticky top-0 z-30 lg:hidden">
-          <BuilderSwitch side={side} show={show} count={draft.lines.reduce((sum, l) => sum + l.quantity, 0)} />
-        </div>
-      {/* From lg up, browsing takes two thirds of the window and the deck one: they share its leftover height,
-          browsing scrolls inside, and the deck's small stamps are sized to show whole. */}
+      <p role="status" className="sr-only">
+        {changes.message}
+      </p>
+      {/* From lg up, browsing takes three fifths of the window and the deck two, side by side. Below, one side at a time
+          with the other a strip at its edge (useBuilderSide, data-builder in globals.css). */}
       {/* minmax(0,1fr): on a phone the column is the screen's width, not the widest thing in it (the browse tabs scroll instead). */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:min-h-0 lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)]">
-        <Card className={cn("min-h-0", side !== "browse" && "max-lg:hidden")}>
+      <div
+        ref={root}
+        data-builder=""
+        data-side={side}
+        className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-6 lg:grid-cols-[3fr_2fr]"
+      >
+        <Card data-builder-pane="browse" tabIndex={-1} aria-label={labels.browseDeckCards} className="min-h-0">
           <CardContent className="flex min-h-0 flex-1 flex-col">
-            <Browser draft={draft} />
+            <Browser draft={draft} onAdd={flyToDeck} />
           </CardContent>
         </Card>
-        <Card className={cn("min-h-0", side !== "deck" && "max-lg:hidden")}>
+        <Card data-builder-pane="deck" tabIndex={-1} aria-label={labels.deckCards} className="min-h-0">
           {/* contents: the tabs wrap the card's header and body without boxing them, so the card lays them out as before. */}
           <Tabs defaultValue="cards" className="contents">
             <CardHeader>
-              <CardTitle>{labels.deckCards}</CardTitle>
-              <CardAction className="flex items-center gap-2">
+              {/* A phone has no room for it over the cards; the pane's tabs say what it is. */}
+              <CardTitle className="max-sm:sr-only">{labels.deckCards}</CardTitle>
+              {/* On a phone, where the title is hidden, the tabs take the header's whole row. */}
+              <CardAction className="flex items-center gap-2 max-sm:col-span-2 max-sm:col-start-1 max-sm:justify-self-stretch">
                 <DeckTabList />
                 <TableToggle pane={pane} />
               </CardAction>
@@ -1975,9 +2368,9 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
             </CardContent>
           </Tabs>
         </Card>
+        <BuilderStrip to="deck" draft={draft} recent={changes.recent} onShow={() => show("deck")} />
+        <BuilderStrip to="browse" draft={draft} recent={changes.recent} onShow={() => show("browse")} />
       </div>
-      </div>
-      <FloatingActionsRoom />
     </>
   )
 }
@@ -2010,26 +2403,27 @@ export function DeckBuilderPage({ id }: { id: string }) {
 }
 
 /** The open deck is in the URL (?deck=<id>), so a reload keeps it open and its link can be shared. Opening adds a
-    history step, so Back closes it; closing takes that step back, or, opened from a link, just drops the deck. */
+    history step, so Back closes it; closing takes that step back, or, opened from a link, just drops the deck.
+    The browser's own history calls, which Next's router follows: the sheet opens and closes without a server round
+    trip (router.replace after a reload waited on one, so the sheet wouldn't close). */
 function useOpenDeck() {
   const params = useSearchParams()
-  const router = useRouter()
   const pushed = useRef(false)
   const withDeck = (id: string | null) => {
     const next = new URLSearchParams(params)
     if (id) next.set("deck", id)
     else next.delete("deck")
-    return `?${next}`
+    return next.size ? `?${next}` : window.location.pathname
   }
   return {
     id: params.get("deck"),
     open: (id: string) => {
       pushed.current = true
-      router.push(withDeck(id), { scroll: false })
+      window.history.pushState(null, "", withDeck(id))
     },
     close: () => {
-      if (pushed.current) router.back()
-      else router.replace(withDeck(null), { scroll: false })
+      if (pushed.current) window.history.back()
+      else window.history.replaceState(null, "", withDeck(null))
       pushed.current = false
     },
   }
@@ -2112,7 +2506,8 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
                 </DialogDescription>
               )
             )}
-            {!roomy && <div className="ml-auto flex shrink-0 gap-2">{actions}</div>}
+            {/* gap-1.5 like the colour keys below, so the two pairs stack in columns. */}
+            {!roomy && <div className="ml-auto flex shrink-0 gap-1.5">{actions}</div>}
           </div>
         </DialogHeader>
         <ErrorAlert message={draft.error} />
@@ -2123,7 +2518,7 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
           <DeckStats draft={draft} viewOnly />
         </TabsPanel>
         <TabsPanel value="hand" className="flex min-h-0 flex-1 flex-col">
-          <SampleHand draft={draft} onTable={pane.onTable} viewOnly />
+          <SampleHand draft={draft} onTable={pane.onTable} />
         </TabsPanel>
       </Tabs>
     </div>
@@ -2153,7 +2548,7 @@ function ExportDialog({ deck, title, lines, compact }: { deck: Deck; title: stri
       <DialogBackdrop />
       <DialogContent className="flex flex-col [--dialog-width:32rem]">
         <DialogClose variant="icon" />
-        <ExportFormats key={opened} title={title} lines={lines}>
+        <ExportFormats key={opened} title={title} lines={lines} tracking={deck.tracking !== false}>
           <DeckLink deck={deck} />
         </ExportFormats>
       </DialogContent>
@@ -2199,7 +2594,7 @@ function DeckLink({ deck }: { deck: Deck }) {
 }
 
 /** The deck's exports, a tab each; `children` (its link) sit between the title and the tabs. */
-function ExportFormats({ title, lines, children }: { title: string; lines: DraftLine[]; children?: React.ReactNode }) {
+function ExportFormats({ title, lines, tracking, children }: { title: string; lines: DraftLine[]; tracking: boolean; children?: React.ReactNode }) {
   const [format, setFormat] = useState<(typeof EXPORTS)[number]["value"]>("text")
   const [copied, setCopied] = useState(false)
   const [buyStatus, setBuyStatus] = useState<DeckStatus | "">("")
@@ -2234,7 +2629,7 @@ function ExportFormats({ title, lines, children }: { title: string; lines: Draft
             ) : (
               <div className="flex flex-col gap-3">
                 {/* A buy list of only, say, the cards not in the collection: what's left to buy. */}
-                {e.value === "buyList" && (
+                {e.value === "buyList" && tracking && (
                   <ChoiceSelect
                     label={labels.buyStatus}
                     options={[
@@ -2344,7 +2739,8 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
       {onDelete && (
       <TableCell data-label="Not in hand">
         <span className="flex flex-wrap gap-1">
-          {away.size === 0 ? (
+          {/* A deck that doesn't track has nothing to say here. */}
+          {deck.tracking === false ? null : away.size === 0 ? (
             <Badge variant="outline">All in hand</Badge>
           ) : (
             // A tag per status, its count and icon in the status's colour; the name on hover, the whole to screen readers.

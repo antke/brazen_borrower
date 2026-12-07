@@ -13,7 +13,8 @@ import {
 } from "@/kits/keyframery/ui/combobox"
 import { Badge, Roll } from "@/kits/keyframery/ui/badge"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/kits/keyframery/ui/empty"
-import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/kits/keyframery/ui/field"
+import { Switch } from "@/kits/keyframery/ui/switch"
 import { Input, InputClear, InputGroup } from "@/kits/keyframery/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/kits/keyframery/ui/tooltip"
 import { Item, ItemContent, ItemDescription } from "@/kits/keyframery/ui/item"
@@ -57,15 +58,18 @@ export function SearchInput({
   value,
   onValueChange,
   placeholder,
+  autoFocus,
 }: {
   value: string
   onValueChange: (value: string) => void
   placeholder?: string
+  /** Opened on purpose (a phone's search key): straight in to type. */
+  autoFocus?: boolean
 }) {
   return (
     <InputGroup>
       <SearchIcon aria-hidden="true" />
-      <Input value={value} onValueChange={onValueChange} placeholder={placeholder} />
+      <Input autoFocus={autoFocus} value={value} onValueChange={onValueChange} placeholder={placeholder} />
       <InputClear aria-label={labels.clearSearch} />
     </InputGroup>
   )
@@ -193,6 +197,30 @@ export function Copies({
           <NumberInputIncrement aria-label={`Increase ${label}`} />
         </NumberInputGroup>
       </NumberInput>
+    </Field>
+  )
+}
+
+/** A switch with its name beside it; the whole label flips it. */
+export function SwitchField({
+  label,
+  description,
+  checked,
+  onCheckedChange,
+}: {
+  label: string
+  /** What turning it on does, under the switch. */
+  description?: string
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  return (
+    <Field>
+      <FieldLabel className="flex items-center gap-2">
+        <Switch checked={checked} onCheckedChange={(on: boolean) => onCheckedChange(on)} />
+        {label}
+      </FieldLabel>
+      {description && <FieldDescription>{description}</FieldDescription>}
     </Field>
   )
 }

@@ -66,6 +66,9 @@ export default defineSchema({
     updatedAt: v.number(),
     /** Anyone can view it, from its link or in the community decks; only its owner changes it. Private when absent. */
     public: v.optional(v.boolean()),
+    /** Whether the deck shows its cards' statuses (tags, filters, the check before saving). Statuses are kept from the
+        collection either way. On when absent: decks from before the switch. */
+    tracking: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
     .index("by_public", ["public", "updatedAt"]),
