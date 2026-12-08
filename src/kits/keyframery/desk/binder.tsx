@@ -8,7 +8,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useEffect, useMemo, useRef } from "react"
 import { DoubleSide, PlaneGeometry, ShaderMaterial, type Group, type Mesh } from "three"
 import type { Card } from "@/core/cards"
-import { CARD, wobble } from "./layout"
+import { CARD, PER_PAGE, wobble } from "./layout"
 import { HAND, INK, paperTexture, write } from "./paper"
 import { COMMON, LAMP, PX, VERTEX, artUrl, texture } from "./shaders"
 
@@ -21,7 +21,6 @@ const HINGE_Z = 12
 const MARGIN = { left: 16, right: 8, top: 9, bottom: 9 }
 const SEAM = 3
 const POCKET = { w: (PAGE.w - MARGIN.left - MARGIN.right - 2 * SEAM) / 3, h: (PAGE.h - MARGIN.top - MARGIN.bottom - 2 * SEAM) / 3 }
-export const PER_PAGE = 9
 
 /** Where pocket `i`'s card lies on the page, from the page's top left corner (y down), and its own slight lean. */
 export function pocketSpot(i: number) {
@@ -499,8 +498,14 @@ export function Binder({
       />
       <mesh ref={turning} material={turnPage} geometry={pageGeometry} position={[-PAGE.w / 2, 0, BLOCK + 0.3]} visible={false} />
       {/* The corners to turn by: the bottom right for the next page, the bottom left (by the spine) for the last. */}
-      <mesh position={[PAGE.w / 2 - 14, -PAGE.h / 2 + 14, BLOCK + 1]} visible={false} onClick={(e) => (e.stopPropagation(), open && page < pages - 1 && onPage(page + 1))}>
+      <mesh
+        position={[PAGE.w / 2 - 14, -PAGE.h / 2 + 14, BLOCK + 1]}
+        onClick={(e) => (e.stopPropagation(), open && page < pages - 1 && onPage(page + 1))}
+        onPointerOver={() => open && page < pages - 1 && (document.body.style.cursor = "pointer")}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
         <planeGeometry args={[28, 28]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       {tabs.map((t, i) => (
         <Tab key={t.value} tab={t} index={i} active={t.value === tab} onPick={() => onTab(t.value)} />
@@ -510,8 +515,9 @@ export function Binder({
         <mesh
           material={coverMat}
           position={[COVER.w / 2, 0, BLOCK + 2.5 - HINGE_Z]}
-          onClick={(e) => (e.stopPropagation(), onOpen())}
-          onPointerOver={() => !open && (document.body.style.cursor = "pointer")}
+          // Closed, a click opens it; open, its inside is where turned pages go, so a click turns one back.
+          onClick={(e) => (e.stopPropagation(), open ? page > 0 && onPage(page - 1) : onOpen())}
+          onPointerOver={() => (!open || page > 0) && (document.body.style.cursor = "pointer")}
           onPointerOut={() => (document.body.style.cursor = "")}
         >
           <planeGeometry args={[COVER.w, COVER.h]} />

@@ -7,17 +7,19 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeftIcon, BookOpenIcon, LayoutGridIcon } from "lucide-react"
+import { ArrowLeftIcon, BookOpenIcon, ChevronLeftIcon, ChevronRightIcon, LayoutGridIcon } from "lucide-react"
 import { BROWSE, baseName, useDeckDraft, useMyDecks, type Deck, type DeckDraft } from "@/core/decks"
 import { useMinWidth } from "@/core/fit"
 import { labels } from "@/core/labels"
 import { useSession } from "@/core/people"
+import { Badge } from "@/kits/keyframery/ui/badge"
 import { Button } from "@/kits/keyframery/ui/button"
 import { Input } from "@/kits/keyframery/ui/input"
 import { ImportDialog, ReviewStatuses } from "../decks"
-import { EmptyState, ErrorAlert, SearchInput } from "../fields"
+import { EmptyState, ErrorAlert, SearchInput, Tip } from "../fields"
 import { SignIn } from "../shell"
 import type { Mode } from "./desk"
+import { PER_PAGE } from "./layout"
 
 const DeskBoard = dynamic(() => import("./desk").then((m) => m.DeskBoard), { ssr: false, loading: () => <div data-desk="" /> })
 const Shelf = dynamic(() => import("./shelf").then((m) => m.Shelf), { ssr: false, loading: () => <div data-desk="" /> })
@@ -47,6 +49,16 @@ export function DeskRoom({ draft, deck }: { draft: DeckDraft; deck?: Deck }) {
   const [mode, setMode] = useState<Mode>(deck ? "view" : "build")
   const [reviewing, setReviewing] = useState(false)
   const search = useRef<HTMLDivElement>(null)
+  // The binder's page. A new step or a new search opens it at its first page.
+  const pages = Math.max(1, Math.ceil(draft.results.length / PER_PAGE))
+  const [wanted, setPage] = useState(0)
+  const resultsKey = `${draft.browse}|${draft.filters.query}|${draft.filters.domains.join()}|${draft.filters.type}`
+  const [shownKey, setShownKey] = useState(resultsKey)
+  if (shownKey !== resultsKey) {
+    setShownKey(resultsKey)
+    setPage(0)
+  }
+  const page = Math.min(wanted, pages - 1)
   const focusSearch = () => search.current?.querySelector("input")?.focus()
 
   // Building, typing anywhere writes on the search post-it: the first key goes into the search, which then has focus.
@@ -71,7 +83,7 @@ export function DeskRoom({ draft, deck }: { draft: DeckDraft; deck?: Deck }) {
 
   return (
     <div className="relative h-full">
-      <DeskBoard draft={draft} mode={mode} onMode={setMode} search={{ focus: focusSearch }} />
+      <DeskBoard draft={draft} mode={mode} onMode={setMode} search={{ focus: focusSearch }} binder={{ page, pages, onPage: setPage }} />
       {/* The desk's controls: kit controls over the top edge of the picture, out of the cards' way. */}
       <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-3">
         <div className="pointer-events-auto flex items-center gap-2">
@@ -82,6 +94,27 @@ export function DeskRoom({ draft, deck }: { draft: DeckDraft; deck?: Deck }) {
           <Input aria-label={labels.deckName} value={draft.name} placeholder={draft.title} onValueChange={draft.setName} className="w-64" />
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
+          {/* The binder's pages also turn by scrolling over it, the arrow keys, its bottom right corner (on) and its open cover (back). */}
+          {mode === "build" && (
+            <div className="flex items-center gap-1">
+              <Tip label={labels.previousPage}>
+                <Button size="icon" aria-label={labels.previousPage} aria-disabled={page === 0} onClick={() => page > 0 && setPage(page - 1)}>
+                  <ChevronLeftIcon aria-hidden="true" />
+                </Button>
+              </Tip>
+              <Badge variant="secondary">
+                <span aria-hidden="true">
+                  {page + 1} / {pages}
+                </span>
+                <span className="sr-only">{labels.binderPage(page + 1, pages)}</span>
+              </Badge>
+              <Tip label={labels.nextPage}>
+                <Button size="icon" aria-label={labels.nextPage} aria-disabled={page >= pages - 1} onClick={() => page < pages - 1 && setPage(page + 1)}>
+                  <ChevronRightIcon aria-hidden="true" />
+                </Button>
+              </Tip>
+            </div>
+          )}
           <Button onClick={() => setMode(mode === "build" ? "view" : "build")} aria-pressed={mode === "build"}>
             <BookOpenIcon aria-hidden="true" />
             {mode === "build" ? labels.closeBinder : labels.openBinder}

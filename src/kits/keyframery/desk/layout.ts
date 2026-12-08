@@ -9,6 +9,8 @@ export const MAT = { w: 610, h: 356 }
 export const CARD = { w: 63, h: 88 }
 const SLEEVE = { side: 0.012, top: 0.016, bottom: 0.008 }
 export const SLEEVED = { w: CARD.w * (1 + 2 * SLEEVE.side), h: CARD.h + CARD.w * (SLEEVE.top + SLEEVE.bottom) }
+/** Pockets on a binder page. */
+export const PER_PAGE = 9
 /** How thick a sleeved card is: what a pile of them stands. */
 export const THICK = 0.42
 

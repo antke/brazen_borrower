@@ -12,7 +12,7 @@ import { deckStats } from "@/core/deck-stats"
 import type { Card } from "@/core/cards"
 import { DOMAIN_ICONS } from "../cards"
 import { HeldCardMesh, TokenMesh } from "./bits"
-import { BINDER_TOP, Binder, COVER, PER_PAGE, type BinderTab } from "./binder"
+import { BINDER_TOP, Binder, COVER, type BinderTab } from "./binder"
 import { CARD, MAT, PILES, pileLayout, spreadLayout, wobble, type Placed } from "./layout"
 import { Die, NOTEPAD, Notepad, POSTIT_SIZE, PostIt, type Hit } from "./notes"
 import { INK, ring, stroke, write } from "./paper"
@@ -61,18 +61,25 @@ const copiesIn = (lines: DraftLine[], card: Card, zone: DeckZone) =>
 /** The post-it a card's click sticks down beside it: what it is, how many are in, and its pen-written actions. */
 type Note = { key: string; card: Card; zone: DeckZone; at: Spot; leaving?: boolean }
 
-export function DeskBoard({ draft, mode, onMode, search }: { draft: DeckDraft; mode: Mode; onMode: (mode: Mode) => void; search: { focus: () => void } }) {
+/** The binder's open page, kept by the page round the desk so its toolbar can turn pages too. */
+export type BinderPage = { page: number; pages: number; onPage: (page: number) => void }
+
+export function DeskBoard({
+  draft,
+  mode,
+  onMode,
+  search,
+  binder,
+}: {
+  draft: DeckDraft
+  mode: Mode
+  onMode: (mode: Mode) => void
+  search: { focus: () => void }
+  binder: BinderPage
+}) {
   const set = SET[mode]
   const zone = ZONE_OF[draft.browse]
-  const pages = Math.max(1, Math.ceil(draft.results.length / PER_PAGE))
-  const [page, setPage] = useState(0)
-  // A new step or a new search opens the binder at its first page.
-  const resultsKey = `${draft.browse}|${draft.filters.query}|${draft.filters.domains.join()}|${draft.filters.type}`
-  const [shownKey, setShownKey] = useState(resultsKey)
-  if (shownKey !== resultsKey) {
-    setShownKey(resultsKey)
-    setPage(0)
-  }
+  const { page, pages, onPage } = binder
 
   // Where every copy lies: spread on the mat, or scooped into piles beside the binder.
   const placed = useMemo(() => {
@@ -143,12 +150,12 @@ export function DeskBoard({ draft, mode, onMode, search }: { draft: DeckDraft; m
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea, [role=dialog]")) return
       if (e.key === "Escape") (closeNote(), setReading(false), setHeld(null))
-      if (mode === "build" && (e.key === "ArrowRight" || e.key === "PageDown")) setPage((p) => Math.min(pages - 1, p + 1))
-      if (mode === "build" && (e.key === "ArrowLeft" || e.key === "PageUp")) setPage((p) => Math.max(0, p - 1))
+      if (mode === "build" && (e.key === "ArrowRight" || e.key === "PageDown")) onPage(Math.min(pages - 1, page + 1))
+      if (mode === "build" && (e.key === "ArrowLeft" || e.key === "PageUp")) onPage(Math.max(0, page - 1))
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [mode, pages])
+  }, [mode, page, pages, onPage])
 
   const stats = useNotes(draft)
   const domainsOfRunes = useMemo(() => runeDice(draft.lines), [draft.lines])
@@ -162,12 +169,12 @@ export function DeskBoard({ draft, mode, onMode, search }: { draft: DeckDraft; m
         y={set.binder.y}
         open={mode === "build"}
         cards={draft.results}
-        page={Math.min(page, pages - 1)}
+        page={page}
         pages={pages}
         tabs={TABS}
         tab={draft.browse}
         onTab={(v) => draft.setBrowse(v as typeof draft.browse)}
-        onPage={setPage}
+        onPage={onPage}
         onPick={(card, at) => pick(card, at)}
         onInspect={(card, at) => setHeld(card && at ? { card, at } : null)}
         onOpen={() => onMode("build")}
