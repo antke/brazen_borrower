@@ -49,6 +49,11 @@ const eslintConfig = defineConfig([
       ],
     },
   })),
+  {
+    // The desk's 3D scene: three.js objects (materials, uniforms) are mutable by design and change every frame.
+    files: ["src/kits/*/desk/**"],
+    rules: { "react-hooks/immutability": "off" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

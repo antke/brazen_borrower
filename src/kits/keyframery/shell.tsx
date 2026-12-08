@@ -76,6 +76,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const width = pathname.startsWith("/decks/") ? "max-w-none" : "max-w-5xl"
   // What the member just did (core/notices), said back as a toast.
   useEffect(() => onNotice(({ title, description }) => void toast.success(title, { description })), [])
+  // The desk is a room of its own: the table fills the window, with its own way back.
+  if (pathname.startsWith("/desk"))
+    return (
+      <div className="h-dvh">
+        <ToastRegion />
+        {children}
+      </div>
+    )
   return (
     // The app is one window tall: the header stays put and the page below shares what's left (see globals.css).
     <div className="flex h-dvh flex-col">

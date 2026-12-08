@@ -8,6 +8,7 @@ import {
   ClipboardPasteIcon,
   EyeIcon,
   GlobeIcon,
+  LampDeskIcon,
   LinkIcon,
   ClockIcon,
   InfoIcon,
@@ -323,7 +324,7 @@ function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; o
     stays open to say which; one that failed says why and changes nothing. Then, if the collection leaves any copies
     out of hand, the status check follows. */
 /** `compact` (the builder on a phone): the key is just its icon, named by a tooltip. */
-function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean }) {
+export function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const [message, setMessage] = useState<{ text: string; imported: boolean } | null>(null)
@@ -757,7 +758,7 @@ function StatusChips({ name, copies, onShift }: { name: string; copies: StatusCo
     has), after an import or before a save. A row a card: its art and name, what the member's collection holds, and a
     chip per status with its copies. Clicking a chip moves a copy into it, its − moves one back to not in collection, so
     the card always keeps its number of copies. `onClose` gets the deck as confirmed, or nothing when cancelled. */
-function ReviewStatuses({
+export function ReviewStatuses({
   draft,
   title,
   intro,
@@ -2465,6 +2466,7 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const [tab, setTab] = useState("cards")
   // On a phone the deck's actions are icons (named by tooltips) at the end of the tab row, leaving the title its own line.
   const roomy = useMinWidth(640)
+  const desk = useMinWidth(1024)
   const edit = (
     <Button size={roomy ? "sm" : "icon-lg"} aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
       <PencilIcon aria-hidden="true" />
@@ -2474,6 +2476,13 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const actions = (
     <>
       <ExportDialog deck={deck} title={title} lines={draft.lines} compact={roomy ? undefined : "icon-lg"} />
+      {/* The desk is desktop only. */}
+      {deck.mine && desk && (
+        <Button size="sm" render={<Link href={`/desk/${deck._id}`} />}>
+          <LampDeskIcon aria-hidden="true" />
+          {labels.openOnDesk}
+        </Button>
+      )}
       {deck.mine && (roomy ? edit : <Tip label="Edit deck">{edit}</Tip>)}
     </>
   )
@@ -2826,6 +2835,7 @@ export function DecksPage() {
   const params = useSearchParams()
   const router = useRouter()
   const deck = useOpenDeck()
+  const desk = useMinWidth(1024)
   const tab = params.get("tab") ?? (session.loading || session.signedIn ? "mine" : "community")
   const open = (d: Deck) => deck.open(d._id)
   return (
@@ -2834,10 +2844,19 @@ export function DecksPage() {
         title="Decks"
         actions={
           session.signedIn && (
-            <Button variant="primary" render={<Link href="/decks/new" />}>
-              <PlusIcon aria-hidden="true" />
-              {labels.newDeck}
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {/* The desk is desktop only. */}
+              {desk && (
+                <Button render={<Link href="/desk" />}>
+                  <LampDeskIcon aria-hidden="true" />
+                  {labels.desk}
+                </Button>
+              )}
+              <Button variant="primary" render={<Link href="/decks/new" />}>
+                <PlusIcon aria-hidden="true" />
+                {labels.newDeck}
+              </Button>
+            </div>
           )
         }
       />

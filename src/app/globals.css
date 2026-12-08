@@ -1848,3 +1848,21 @@ button[data-table-card] [data-slot="card-art"] {
     flex: 1;
   }
 }
+
+/* ── The desk (kits/keyframery/desk): a table in 3D filling the window. Its look is in its shaders (desk/shaders.ts);
+   only the camera's grain and vignette are here, the same as the flat table's lens, over the whole picture. ── */
+[data-desk] {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: oklch(0.2 0.02 50);
+}
+[data-desk-lens] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(75% 75% at 50% 50%, transparent 55%, oklch(0 0 0 / 0.22)),
+    url("/textures/lens-grain.png") 0 0 / 200px 200px;
+}
