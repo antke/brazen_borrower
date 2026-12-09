@@ -6,7 +6,7 @@
    steps (legends, champions, cards, runes, battlefields). */
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useEffect, useMemo, useRef } from "react"
-import { DoubleSide, PlaneGeometry, ShaderMaterial, type Group, type Mesh } from "three"
+import { DoubleSide, Plane, PlaneGeometry, ShaderMaterial, Vector3, type Group, type Mesh } from "three"
 import type { Card } from "@/core/cards"
 import { CARD, PER_PAGE, wobble } from "./layout"
 import { HAND, INK, paperTexture, write } from "./paper"
@@ -313,7 +313,6 @@ function Tab({ tab, index, active, onPick }: { tab: BinderTab; index: number; ac
   )
 }
 
-type Turn = { from: number; to: number; start: number; duration: number }
 
 /** The binder at `x`, `y`, `open` or not, at page `page` of `cards` (9 a page). A click on a pocket picks its card
     (`onPick`, with where it lay on the table); pressing and holding one takes it out to look at (`onInspect`, released
@@ -373,23 +372,51 @@ export function Binder({
     material.uniforms.uMarks.value = mark.texture
   }
 
-  // Turning: the page that goes over shows the page it leaves (forwards) or the one coming back (backwards); the page
-  // under it shows what's left when it's done.
+  // The sheet being turned: `over` is the page on it (-1, none), `under` the page lying beneath, and `u` how far it's
+  // over, 0 flat on the right to 1 flat on the left. A turn, a drag and the lift as a hand reaches for the edge all
+  // move the same sheet.
+  const sheet = useRef({ over: -1, under: -1, u: 0 })
+  // `turn`: a page turning over (not the edge's lift), which a hand waits for before taking the next.
+  const anim = useRef<{ u0: number; u1: number; start: number; duration: number; then?: () => void; turn?: boolean } | null>(null)
   const shown = useRef(page)
-  const turn = useRef<Turn | null>(null)
+  const lay = (over: number, under: number) => {
+    const s = sheet.current
+    if (over >= 0 && s.over !== over) fill(turnPage, over, marks[1])
+    if (s.under !== under) fill(staticPage, under, marks[0])
+    s.over = over
+    s.under = under
+  }
+  const animate = (u1: number, then?: () => void, turn = false) => {
+    const u0 = sheet.current.u
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+    anim.current = { u0, u1, start: performance.now(), duration: reduced ? 1 : 140 + 480 * Math.abs(u1 - u0), then, turn }
+    invalidate()
+  }
+  // At rest: no sheet in the air, the shown page lying open.
+  const rest = () => {
+    sheet.current.u = 0
+    sheet.current.over = -1
+    lay(-1, shown.current)
+  }
+
+  // A new set of cards fills the pages afresh; a page asked for (by the toolbar, a key, a scroll) is turned to.
+  const filled = useRef(cards)
   useEffect(() => {
+    if (filled.current !== cards) {
+      filled.current = cards
+      sheet.current.over = sheet.current.under = -2
+    }
     if (page === shown.current) {
-      fill(staticPage, page, marks[0])
+      if (!anim.current && !drag.current?.dir) rest()
       invalidate()
       return
     }
     const forward = page > shown.current
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
-    turn.current = { from: shown.current, to: page, start: performance.now(), duration: reduced ? 1 : Math.abs(page - shown.current) > 1 ? 420 : 620 }
-    fill(staticPage, forward ? page : shown.current, marks[0])
-    fill(turnPage, forward ? shown.current : page, marks[1])
+    if (forward) lay(shown.current, page)
+    else lay(page, shown.current)
+    sheet.current.u = forward ? 0 : 1
     shown.current = page
-    invalidate()
+    animate(forward ? 1 : 0, rest, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refilled when the cards or page change, nothing else
   }, [page, cards])
 
@@ -413,22 +440,26 @@ export function Binder({
     root.current?.position.set(p.x, p.y, 0)
     // The cover swings over its hinge, the spine, and lies open to the left.
     if (cover.current) cover.current.rotation.y = -Math.PI * (1 - (1 - p.open) ** 2.2)
-    const t = turn.current
-    if (t) {
-      const u = Math.min(1, (performance.now() - t.start) / t.duration)
-      turnPage.uniforms.uTurn.value = t.to > t.from ? u : 1 - u
-      if (turning.current) turning.current.visible = u < 1
-      if (u < 1) moving = true
-      else {
-        turn.current = null
-        fill(staticPage, shown.current, marks[0])
+    const a = anim.current
+    if (a) {
+      const t = Math.min(1, (performance.now() - a.start) / a.duration)
+      sheet.current.u = a.u0 + (a.u1 - a.u0) * (1 - (1 - t) ** 2)
+      moving = true
+      if (t >= 1) {
+        anim.current = null
+        a.then?.()
       }
-    } else if (turning.current) turning.current.visible = false
+    }
+    turnPage.uniforms.uTurn.value = sheet.current.u
+    if (turning.current) turning.current.visible = sheet.current.over >= 0
     if (moving) invalidate()
   })
 
-  // A press and hold takes a card out to look at; a click picks it.
+  // A press and hold takes a card out to look at; a click picks it. A press that drags sideways takes the page by its
+  // edge instead: left turns it over, right brings the last one back; let go past a third of the way and it goes.
   const press = useRef<{ i: number; timer: ReturnType<typeof setTimeout>; held: boolean } | null>(null)
+  const drag = useRef<{ x0: number; dir: 0 | 1 | -1 } | null>(null)
+  const peek = useRef(false)
   const pocketOf = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
     const uv = e.uv
     if (!uv) return -1
@@ -439,6 +470,18 @@ export function Binder({
     const s = pocketSpot(i)
     const p = pose.current
     return { x: p.x - PAGE.w / 2 + s.x, y: p.y + PAGE.h / 2 - s.y, z: BLOCK + 0.6, rot: s.rot }
+  }
+  // Where the pointer is across the page (mm from the spine), wherever it's gone: the ray's crossing of the page's plane.
+  const across = (e: ThreeEvent<PointerEvent>) => {
+    const hit = e.ray.intersectPlane(new Plane(new Vector3(0, 0, 1), -BLOCK), new Vector3())
+    return hit ? hit.x - (pose.current.x - PAGE.w / 2) : null
+  }
+  /** The page's outer edge, where a hand takes it to turn. */
+  const atEdge = (mm: number) => mm > PAGE.w - 34
+  const cancelPress = () => {
+    clearTimeout(press.current?.timer)
+    if (press.current?.held) onInspect(null)
+    press.current = null
   }
   useEffect(() => () => clearTimeout(press.current?.timer), [])
 
@@ -462,10 +505,13 @@ export function Binder({
         geometry={pageGeometry}
         position={[-PAGE.w / 2, 0, BLOCK]}
         onPointerDown={(e) => {
-          if (!open) return
+          if (!open || anim.current?.turn) return
+          e.stopPropagation()
+          ;(e.target as unknown as Element).setPointerCapture(e.pointerId)
+          const mm = across(e)
+          if (mm !== null) drag.current = { x0: mm, dir: 0 }
           const i = pocketOf(e)
           if (i < 0) return
-          e.stopPropagation()
           const timer = setTimeout(() => {
             if (!press.current) return
             press.current.held = true
@@ -473,40 +519,84 @@ export function Binder({
           }, 320)
           press.current = { i, timer, held: false }
         }}
+        onPointerMove={(e) => {
+          if (!open) return
+          const mm = across(e)
+          if (mm === null) return
+          const d = drag.current
+          if (d) {
+            const dx = mm - d.x0
+            if (!d.dir && Math.abs(dx) > 6 && !press.current?.held) {
+              const dir = dx < 0 ? 1 : -1
+              if ((dir === 1 && page >= pages - 1) || (dir === -1 && page <= 0)) return
+              cancelPress()
+              d.dir = dir
+              peek.current = false
+              anim.current = null
+              if (dir === 1) lay(page, page + 1)
+              else lay(page - 1, page)
+              document.body.style.cursor = "grabbing"
+            }
+            if (d.dir) {
+              const reach = PAGE.w * 0.85
+              sheet.current.u = d.dir === 1 ? Math.min(1, Math.max(0, -dx / reach)) : Math.min(1, Math.max(0, 1 - dx / reach))
+              invalidate()
+            }
+            return
+          }
+          // Reaching for the outer edge lifts it a little, ready to be taken.
+          const edge = atEdge(mm) && page < pages - 1 && !anim.current?.turn
+          if (edge !== peek.current) {
+            peek.current = edge
+            if (edge) {
+              lay(page, page + 1)
+              animate(0.09)
+            } else animate(0, rest)
+          }
+          document.body.style.cursor = pocketOf(e) >= 0 ? "pointer" : edge ? "grab" : ""
+        }}
         onPointerUp={(e) => {
+          const d = drag.current
+          drag.current = null
+          if (d?.dir) {
+            document.body.style.cursor = ""
+            const goes = d.dir === 1 ? sheet.current.u > 0.3 : sheet.current.u < 0.7
+            if (goes) {
+              const to = page + d.dir
+              shown.current = to
+              animate(d.dir === 1 ? 1 : 0, rest, true)
+              onPage(to)
+            } else animate(d.dir === 1 ? 0 : 1, rest, true)
+            return
+          }
           const p = press.current
           press.current = null
-          if (!p) return
-          clearTimeout(p.timer)
-          if (p.held) return onInspect(null)
-          if (pocketOf(e) === p.i) onPick(cards[page * PER_PAGE + p.i], worldOf(p.i))
+          if (p) {
+            clearTimeout(p.timer)
+            if (p.held) return onInspect(null)
+            if (pocketOf(e) === p.i) onPick(cards[page * PER_PAGE + p.i], worldOf(p.i))
+            return
+          }
+          // A click on the outer edge, off the cards, turns it too.
+          const mm = across(e)
+          if (mm !== null && atEdge(mm) && page < pages - 1) onPage(page + 1)
         }}
-        onPointerLeave={() => {
-          const p = press.current
-          if (!p) return
-          clearTimeout(p.timer)
-          press.current = null
-          if (p.held) onInspect(null)
+        onPointerOut={() => {
+          if (drag.current) return
+          document.body.style.cursor = ""
+          if (press.current) cancelPress()
+          if (peek.current) {
+            peek.current = false
+            animate(0, rest)
+          }
         }}
-        onPointerMove={(e) => (document.body.style.cursor = open && pocketOf(e) >= 0 ? "pointer" : "")}
-        onPointerOut={() => (document.body.style.cursor = "")}
         onWheel={(e) => {
-          if (!open || turn.current) return
+          if (!open || anim.current?.turn || drag.current?.dir) return
           const next = Math.max(0, Math.min(pages - 1, page + Math.sign(e.deltaY)))
           if (next !== page) onPage(next)
         }}
       />
       <mesh ref={turning} material={turnPage} geometry={pageGeometry} position={[-PAGE.w / 2, 0, BLOCK + 0.3]} visible={false} />
-      {/* The corners to turn by: the bottom right for the next page, the bottom left (by the spine) for the last. */}
-      <mesh
-        position={[PAGE.w / 2 - 14, -PAGE.h / 2 + 14, BLOCK + 1]}
-        onClick={(e) => (e.stopPropagation(), open && page < pages - 1 && onPage(page + 1))}
-        onPointerOver={() => open && page < pages - 1 && (document.body.style.cursor = "pointer")}
-        onPointerOut={() => (document.body.style.cursor = "")}
-      >
-        <planeGeometry args={[28, 28]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
       {tabs.map((t, i) => (
         <Tab key={t.value} tab={t} index={i} active={t.value === tab} onPick={() => onTab(t.value)} />
       ))}

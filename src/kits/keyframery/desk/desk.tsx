@@ -109,6 +109,8 @@ export function DeskBoard({
   const [held, setHeld] = useState<{ card: Card; at: { x: number; y: number; z: number } } | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
+  // Reading the notepad: leaning in over it, the pad and its dice filling the picture, straight down at it.
+  const readFraming = useMemo(() => ({ x: set.notepad.x, y: set.notepad.y - 4, w: NOTEPAD.w + 30, h: NOTEPAD.h + 26, tilt: 2 }), [set.notepad.x, set.notepad.y])
 
   const pick = (card: Card, at: Spot, to: DeckZone = zone) => {
     if (draft.room(card, to) === 0) {
@@ -162,7 +164,7 @@ export function DeskBoard({
   const avgCost = Math.max(1, Math.min(6, Math.round(stats.main.averageEnergy || 1)))
 
   return (
-    <DeskCanvas framing={set.framing} label={`${draft.title}: ${mode === "build" ? "building, the binder open beside the deck" : "the deck laid out on the table"}`} onMissed={() => (closeNote(), setReading(false))}>
+    <DeskCanvas framing={reading ? readFraming : set.framing} label={`${draft.title}: ${mode === "build" ? "building, the binder open beside the deck" : "the deck laid out on the table"}`} onMissed={() => (closeNote(), setReading(false))}>
       <Mat x={set.mat.x} y={set.mat.y} />
       <Binder
         x={set.binder.x}
@@ -216,7 +218,7 @@ export function DeskBoard({
       {leaving.map((p) => (
         <SleevedCard key={`gone:${p.key}`} item={p} spot={binderSpot} from={{ x: p.x, y: p.y, z: p.z + MAT_TOP, rot: p.rot }} />
       ))}
-      <Notepad x={set.notepad.x} y={set.notepad.y} z={mode === "build" ? MAT_TOP : 0.2} rot={set.notepad.rot} paint={stats.paint} lifted={reading} onLift={setReading}>
+      <Notepad x={set.notepad.x} y={set.notepad.y} z={mode === "build" ? MAT_TOP : 0.2} rot={set.notepad.rot} paint={stats.paint} reading={reading} onRead={setReading}>
         {domainsOfRunes.map((d, i) => (
           <Die key={`${d.domain}${d.n}`} x={-46 + i * 22} y={-76 + (i % 2) * 6} z={3.2} value={d.value} colour={DOMAIN_RGB[d.domain] ?? [0.85, 0.85, 0.82]} seed={`${d.domain}${d.n}`} />
         ))}

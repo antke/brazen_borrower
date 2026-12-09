@@ -4,7 +4,7 @@
    on it, and dice as counters. All written by hand (paper.ts). */
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
-import { PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Group } from "three"
+import { PlaneGeometry, ShaderMaterial, type Group } from "three"
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import { wobble } from "./layout"
 import { paperTexture } from "./paper"
@@ -201,15 +201,15 @@ export function PostIt({
 export const NOTEPAD = { w: 148, h: 210 }
 
 /** A pad of graph paper lying at `x`, `y`, turned `rot` radians, with `paint` written on its top sheet. Its writing is
-    small, as on a real pad: a click picks it up to the camera to read (`lifted`), another puts it back. */
+    small, as on a real pad: a click leans in to read it (`reading`; the desk moves the camera), another leans back. */
 export function Notepad({
   x,
   y,
   z,
   rot,
   paint,
-  lifted,
-  onLift,
+  reading,
+  onRead,
   children,
 }: {
   x: number
@@ -217,11 +217,11 @@ export function Notepad({
   z: number
   rot: number
   paint: (ctx: CanvasRenderingContext2D) => void
-  lifted: boolean
-  onLift: (lifted: boolean) => void
+  reading: boolean
+  onRead: (reading: boolean) => void
   children?: ReactNode
 }) {
-  const { invalidate, camera } = useThree()
+  const invalidate = useThree((s) => s.invalidate)
   const paper = useMemo(() => paperTexture(NOTEPAD.w, NOTEPAD.h, 7), [])
   const material = useMemo(() => paperMaterial(paper.texture, [0.97, 0.965, 0.94], { grid: true, curl: 0.6 }), [paper])
   const under = useMemo(() => paperMaterial(paperTexture(4, 4, 1).texture, [0.9, 0.89, 0.86], { grid: false }), [])
@@ -232,34 +232,21 @@ export function Notepad({
     under.uniforms.uSize.value = [NOTEPAD.w, NOTEPAD.h]
   }, [material, under])
   useEffect(() => paper.draw(paint), [paper, paint])
-  useEffect(() => invalidate(), [lifted, invalidate])
-  // Slid across the desk to where it's put; picked up towards the camera to read.
+  // Slid across the desk to where it's put.
   const group = useRef<Group>(null)
-  const pad = useRef<Group>(null)
-  const at = useRef({ x, y, rot, lift: 0 })
+  const at = useRef({ x, y, rot })
   useFrame(() => {
     const p = at.current
     let moving = false
-    for (const [key, goal] of [["x", x], ["y", y], ["rot", rot], ["lift", lifted ? 1 : 0]] as const) {
+    for (const [key, goal] of [["x", x], ["y", y], ["rot", rot]] as const) {
       const d = goal - p[key]
-      if (Math.abs(d) > (key === "rot" || key === "lift" ? 0.0005 : 0.05)) {
-        p[key] += d * (key === "lift" ? 0.2 : 0.14)
+      if (Math.abs(d) > (key === "rot" ? 0.0005 : 0.05)) {
+        p[key] += d * 0.14
         moving = true
       } else p[key] = goal
     }
-    const g = group.current
-    if (!g || !pad.current) return
-    g.position.set(p.x, p.y, z)
-    g.rotation.z = p.rot
-    g.updateMatrixWorld()
-    // Held up square to the camera, near enough that the sheet fills most of the picture's height.
-    const k = 1 - (1 - p.lift) ** 2
-    const ahead = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
-    const goal = g.worldToLocal(camera.position.clone().add(ahead.multiplyScalar(640)))
-    pad.current.position.set(goal.x * k, goal.y * k, goal.z * k)
-    const facing = g.getWorldQuaternion(new Quaternion()).invert().multiply(camera.quaternion)
-    pad.current.quaternion.slerpQuaternions(new Quaternion(), facing, k)
-    shadow.uniforms.uOpacity.value = 1 - p.lift
+    group.current?.position.set(p.x, p.y, z)
+    if (group.current) group.current.rotation.z = p.rot
     if (moving) invalidate()
   })
   return (
@@ -267,7 +254,7 @@ export function Notepad({
       <mesh material={shadow} position={[0, 0, 0.05]}>
         <planeGeometry args={[NOTEPAD.w + 40, NOTEPAD.h + 40]} />
       </mesh>
-      <group ref={pad}>
+      <group>
         {/* The sheets under the top one, a few mm of pad, each a hair off the one above. */}
         <mesh material={under} position={[0.6, -0.8, 2]}>
           <planeGeometry args={[NOTEPAD.w, NOTEPAD.h]} />
@@ -276,13 +263,12 @@ export function Notepad({
           material={material}
           geometry={geometry}
           position={[0, 0, 3]}
-          renderOrder={lifted ? 20 : 0}
-          onClick={(e) => (e.stopPropagation(), onLift(!lifted))}
-          onPointerOver={() => (document.body.style.cursor = "zoom-in")}
+          onClick={(e) => (e.stopPropagation(), onRead(!reading))}
+          onPointerOver={() => (document.body.style.cursor = reading ? "zoom-out" : "zoom-in")}
           onPointerOut={() => (document.body.style.cursor = "")}
         />
       </group>
-      {/* Things lying on the pad (dice), in its own coordinates; they stay on the table when it's picked up. */}
+      {/* Things lying on the pad (dice), in its own coordinates. */}
       <group position={[0, 0, 3]}>{children}</group>
     </group>
   )
