@@ -1,17 +1,19 @@
 "use client"
 
 import { SignInButton, SignOutButton, useClerk } from "@clerk/nextjs"
-import { CircleUserIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
+import { CircleUserIcon, DownloadIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useState, type ReactNode } from "react"
+import { useInstall } from "@/core/install"
 import { labels } from "@/core/labels"
 import { onNotice } from "@/core/notices"
 import { useSession } from "@/core/people"
 import { toggleTheme } from "@/core/theme"
 import mark from "@/images/borrower_mark.png"
 import { Button } from "@/kits/keyframery/ui/button"
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/kits/keyframery/ui/dialog"
 import { Input } from "@/kits/keyframery/ui/input"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/kits/keyframery/ui/menu"
 import { Tip } from "./fields"
@@ -123,12 +125,17 @@ export function Shell({ children }: { children: ReactNode }) {
   )
 }
 
-/** A phone's account key: the member's name, the theme and signing in or out, in a menu (a sheet from the bottom), so
-    the header keeps to one row. */
+/** A phone's account key: the member's name, the theme, installing the app and signing in or out, in a menu (a sheet
+    from the bottom), so the header keeps to one row. Installing is tucked in here, never pressed on anyone: it shows
+    only where the browser can install and the app isn't installed yet. */
 function AccountMenu() {
   const session = useSession()
   const clerk = useClerk()
+  const install = useInstall()
+  // An iPhone can't be asked to install: the dialog says how, by hand.
+  const [howToInstall, setHowToInstall] = useState(false)
   return (
+    <>
     <Menu>
       <MenuTrigger render={<Button variant="ghost" size="icon" aria-label={labels.account} />}>
         <CircleUserIcon aria-hidden="true" />
@@ -144,6 +151,12 @@ function AccountMenu() {
           <Moon aria-hidden="true" className="hidden dark:block" />
           {labels.toggleTheme}
         </MenuItem>
+        {install.how && (
+          <MenuItem onSelect={install.how === "prompt" ? install.prompt : () => setHowToInstall(true)}>
+            <DownloadIcon aria-hidden="true" />
+            {labels.installApp}
+          </MenuItem>
+        )}
         {session.signedIn ? (
           <MenuItem onSelect={() => void clerk.signOut()}>
             <LogOutIcon aria-hidden="true" />
@@ -157,6 +170,22 @@ function AccountMenu() {
         )}
       </MenuContent>
     </Menu>
+    <Dialog open={howToInstall} onOpenChange={setHowToInstall}>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogClose variant="icon" />
+        <DialogHeader>
+          <DialogTitle>{labels.installApp}</DialogTitle>
+          <DialogDescription>
+            In Safari, tap Share, then Add to Home Screen. Brazen Borrower then opens from its own icon, in a window of its own.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button />}>Done</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }
 
