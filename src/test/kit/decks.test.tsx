@@ -287,6 +287,21 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     for (const tag of ["1 available", "1 lent", "1 not in collection"]) expect(within(stamp).getByTitle(tag)).toBeTruthy()
   })
 
+  test("a deck card's − and + take a copy out and put one in, + stopping at the copy limit", async () => {
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await goToStep(user, "Cards")
+    await user.click(screen.getByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") }))
+    const stamp = () => screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") })
+    const more = () => screen.getByRole("button", { name: labels.oneMoreInDeck("Calm Unit", "main deck") }) as HTMLButtonElement
+    await user.click(more())
+    await user.click(more())
+    expect(stamp().textContent).toContain("3x")
+    expect(more().disabled).toBe(true)
+    await user.click(screen.getByRole("button", { name: labels.oneFewerInDeck("Calm Unit", "main deck") }))
+    expect(stamp().textContent).toContain("2x")
+  })
+
   test("a deck card reacts when a copy goes in or out, not just its count", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)

@@ -545,6 +545,26 @@ function DeckCard({
           tags={tags}
           data-champion={champion}
           aria-description={tags.map((t) => t.title).join(", ")}
+          steps={
+            counted &&
+            !select &&
+            !viewOnly &&
+            !draft.readOnly && (
+              <>
+                <Button size="icon-sm" aria-label={labels.oneFewerInDeck(card.name, zone)} onClick={() => draft.removeOne(last)}>
+                  <MinusIcon aria-hidden="true" />
+                </Button>
+                <Button
+                  size="icon-sm"
+                  aria-label={labels.oneMoreInDeck(card.name, zone)}
+                  disabled={draft.room(card, deckZone) === 0}
+                  onClick={() => draft.add(card, deckZone)}
+                >
+                  <PlusIcon aria-hidden="true" />
+                </Button>
+              </>
+            )
+          }
           {...press}
         />
       ) : (

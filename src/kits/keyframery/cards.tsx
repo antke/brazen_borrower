@@ -327,6 +327,7 @@ export function CardStamp({
   count,
   tags = [],
   action,
+  steps,
   checked,
   large,
   ...props
@@ -336,6 +337,8 @@ export function CardStamp({
   /** Stacked in the bottom left corner. */
   tags?: CardTag[]
   action?: ReactNode
+  /** Keys centred over the art (a deck card's − and +), shown on a darkened card while the pointer rests on it. */
+  steps?: ReactNode
   /** Picked while selecting several cards: a check in the top left corner. */
   checked?: boolean
   /** A stamp shown large (a sample hand): no hover preview, which would only cover its neighbours. Its art is the
@@ -351,6 +354,7 @@ export function CardStamp({
         {count !== undefined && <Badge data-stamp-count="" data-count="">{count + "x"}</Badge>}
         {tags.length > 0 && <span data-stamp-tags="">{tagBadges(tags)}</span>}
       </Item>
+      {steps && <div data-stamp-steps="">{steps}</div>}
       {action && <div data-stamp-action="">{action}</div>}
     </div>
   )

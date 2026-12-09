@@ -121,6 +121,8 @@ export const labels = {
   deckCards: "Cards in this deck",
   deckCard: (card: string, zone: string) => `Copies and status of ${card} in ${zone}`,
   removeOneFromDeck: (card: string, zone: string) => `Take one ${card} out of ${zone}`,
+  oneMoreInDeck: (card: string, zone: string) => `One more ${card} in ${zone}`,
+  oneFewerInDeck: (card: string, zone: string) => `One fewer ${card} in ${zone}`,
   statusCopies: (status: string, card: string, zone: string) => `${status} copies of ${card} in ${zone}`,
   // Short: they sit beside the card art in its own dialog, whose title names the card.
   cardStatus: "Status",
