@@ -250,10 +250,11 @@ main > [data-slot="card"][data-tone="quiet"] {
     margin-right: 0.375rem;
     color: var(--table-muted, var(--muted-foreground));
   }
-  /* The decks list: one low row a deck, its art nearly as tall as the row (the item's own padding is all there is). */
+  /* The decks list: one row a deck. The side padding keeps the row's keys clear of the scrollbar a phone draws over the
+     list's edge. */
   [data-slot="table"][data-compact] > [data-slot="table-body"] > [data-slot="table-row"] {
     row-gap: 0;
-    padding: 0;
+    padding: 0.5rem 0.75rem;
   }
   /* A value that needs no label, like the owner's name, stands out in bold instead. */
   :where([data-slot="table"]:not([data-stats-mix])) > [data-slot="table-body"] [data-slot="table-cell"][data-strong] {

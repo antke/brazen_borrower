@@ -2819,16 +2819,16 @@ function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void;
               {!roomy && <Domains domains={legend?.domains} />}
             </ItemTitle>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ItemDescription>
                 {!own && `${deck.owner} · `}
                 {total} / 40 cards · {formatDate(deck.updatedAt)}
-                {/* Saved unfinished or illegal: it says so, and why on hover. */}
-                {problems.length > 0 && (
-                  <Badge variant="destructive" title={problems.join(". ")}>
-                    {labels.invalidDeck}
-                  </Badge>
-                )}
               </ItemDescription>
+              {/* Saved unfinished or illegal: it says so, and why on hover. */}
+              {problems.length > 0 && (
+                <Badge variant="destructive" title={problems.join(". ")}>
+                  {labels.invalidDeck}
+                </Badge>
+              )}
               {!roomy && tags}
             </div>
           </ItemContent>
@@ -2874,7 +2874,7 @@ function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void;
 function DeckList({ label, decks, onOpen, own }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; own?: OwnDeckActions }) {
   const roomy = useMinWidth(640)
   return (
-    // data-compact: on a phone each deck is one low row, its art nearly as tall as the row (globals.css).
+    // data-compact: on a phone each deck is one row (globals.css).
     <Table aria-label={label} data-compact="">
       <TableHeader>
         <TableRow>
