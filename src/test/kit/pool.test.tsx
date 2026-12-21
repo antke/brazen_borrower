@@ -32,6 +32,21 @@ describe.each(kitCases)("%s kit: shared collection", (_, { PoolPage }) => {
     expect(table.textContent).not.toContain("Pouty Poro")
   })
 
+  test("a legend's title finds their signature card", async () => {
+    const legend = { ...catalogue[0], _id: "c9", name: "LeBlanc, Deceiver", type: "Legend", tags: ["LeBlanc"] }
+    const image = { ...catalogue[1], _id: "c8", name: "Mirror Image", type: "Spell", supertype: "Signature", tags: ["LeBlanc"] }
+    const [offer] = queries["pool:list"] as object[]
+    queries["pool:list"] = [offer, { ...offer, _id: "e3", cardId: "c8", card: image }]
+    queries["catalog:list"] = [...catalogue, legend, image]
+    render(<PoolPage />)
+    const result = await agent.act({ steps: [{ ref: labels.filterPool, action: "setValue", args: ["deceiver"] }] })
+    queries["catalog:list"] = catalogue
+    expect(result.ok, result.error?.message).toBe(true)
+    const table = screen.getByRole("table", { name: labels.pool })
+    expect(table.textContent).toContain("Mirror Image")
+    expect(table.textContent).not.toContain("Fury Rune")
+  })
+
   test("everyone in the group is listed, and pressing a name shows only their cards until pressed again", async () => {
     const user = userEvent.setup()
     render(<PoolPage />)

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "convex/react"
 import { useState } from "react"
 import { api } from "../../convex/_generated/api"
 import { freeCopies, poolTopUp } from "../../convex/lib/cards"
-import { searchCards, type Card } from "./cards"
+import { searchCards, useLegends, type Card, type Legends } from "./cards"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
 import { cardsPhrase, notify } from "./notices"
@@ -43,13 +43,13 @@ export function useReturnCards() {
 /** Narrows the loans list: a lender's name, a borrower's name ("" means anyone), and card words that one of a loan's cards must match. */
 export type LoanFilter = { lender: string; borrower: string; cards: string }
 
-export function filterLoans(loans: Loan[], filter: LoanFilter) {
+export function filterLoans(loans: Loan[], filter: LoanFilter, legends: Legends) {
   return loans.filter(
     (loan) =>
       (!filter.lender || loan.lender.name === filter.lender) &&
       (!filter.borrower || loan.borrower.name === filter.borrower) &&
-      // Matched the way the card search matches: every word in a card's name, set or number.
-      (!filter.cards.trim() || searchCards(loan.items.flatMap((i) => (i.card ? [i.card] : [])), filter.cards).length > 0)
+      // Matched the way the card search matches (searchCards).
+      (!filter.cards.trim() || searchCards(loan.items.flatMap((i) => (i.card ? [i.card] : [])), filter.cards, legends).length > 0)
   )
 }
 
@@ -59,7 +59,7 @@ const names = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeComp
 export function useLoans() {
   const loans = useQuery(api.loans.list)
   const [filter, setFilter] = useState<LoanFilter>({ lender: "", borrower: "", cards: "" })
-  const shown = filterLoans(loans ?? [], filter)
+  const shown = filterLoans(loans ?? [], filter, useLegends(filter.cards.trim() !== ""))
   return {
     loading: loans === undefined,
     out: shown.filter((l) => l.returnedAt === undefined),

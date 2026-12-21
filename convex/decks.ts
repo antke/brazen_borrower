@@ -4,7 +4,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/s
 import { currentUser, requireUser } from "./lib/auth"
 import { assertQuantity, fitStatuses } from "./lib/cards"
 import { myRows, syncDecks, updateDecks } from "./lib/collection"
-import { baseName, collectionTopUps, spreadStatuses, statusShifts, type DeckStatus } from "./lib/decks"
+import { baseName, collectionTopUps, deckTitle, spreadStatuses, statusShifts, type DeckStatus, type DeckZone } from "./lib/decks"
 import { deckCard } from "./schema"
 
 /** A deck as the client shows it: its cards, its owner's name, and whether it's the viewer's own. */
@@ -115,9 +115,24 @@ export const save = mutation({
   },
 })
 
+/** Copies one of the member's own decks into a new, private one. The same cards with the same statuses, so unlike a save
+    it leaves the collection alone. */
+export const duplicate = mutation({
+  args: { id: v.id("decks") },
+  handler: async (ctx, { id }) => {
+    const user = await requireUser(ctx)
+    const deck = await ctx.db.get(id)
+    if (!deck || deck.ownerId !== user._id) throw new Error("Unknown deck")
+    const { cards, tracking } = deck
+    // Cut to the 80 characters a deck name can have.
+    const name = `Copy of ${deckTitle(deck.name, await withCards(ctx, cards))}`.slice(0, 80).trim()
+    await ctx.db.insert("decks", { ownerId: user._id, name, cards, updatedAt: Date.now(), ...(tracking !== undefined && { tracking }) })
+  },
+})
+
 type Line = { card: Doc<"cards">; quantity: number; status: DeckStatus }
 
-const withCards = async (ctx: QueryCtx, lines: Doc<"decks">["cards"]): Promise<Line[]> =>
+const withCards = async (ctx: QueryCtx, lines: Doc<"decks">["cards"]): Promise<(Line & { zone: DeckZone })[]> =>
   (await Promise.all(lines.map(async (l) => ({ ...l, card: await ctx.db.get(l.cardId) })))).flatMap((l) => (l.card ? [{ ...l, card: l.card }] : []))
 
 /** Marking a deck's copies as the member's own (available, lent, posted, awaiting) puts them in their collection too,

@@ -142,6 +142,8 @@ export const labels = {
   setPickedStatusTitle: (cards: string) => `Set the status of ${cards}`,
   exportDeck: (deck: string) => `Share or export ${deck}`,
   deleteDeck: (deck: string) => `Delete ${deck}`,
+  duplicateDeck: (deck: string) => `Duplicate ${deck}`,
+  deckActions: (deck: string) => `More for ${deck}`,
   deckTabs: "Deck cards or stats",
   copies: (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`,
   average: (n: string) => `average ${n}`,
@@ -190,4 +192,6 @@ export const labels = {
   returnedBy: (cards: string, borrower: string) => `${cards} back from ${borrower}`,
   deckSaved: (deck: string) => `${deck} saved`,
   deckDeleted: (deck: string) => `${deck} deleted`,
+  deckDuplicated: (deck: string) => `${deck} duplicated`,
+  deckNotDuplicated: (deck: string) => `${deck} wasn't duplicated`,
 } as const

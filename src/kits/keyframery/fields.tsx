@@ -233,11 +233,15 @@ export function ErrorAlert({ message }: { message: string }) {
   ) : null
 }
 
-/** Whether a click on a clickable table row was on the row itself: not on its own controls, nor in a dialog opened from
-    it. Dialogs render inside the row, so while one is there no click is the row's (a text selection dragged out of the
-    dialog clicks the row too). */
+/** Whether a click on a clickable table row was on the row itself: not on its own controls, nor in a dialog or menu
+    opened from it. Those render inside the row, so while one is there no click is the row's (a text selection dragged
+    out of a dialog clicks the row too). */
 export function pressedRow({ currentTarget: row, target }: React.MouseEvent) {
-  return row.contains(target as Element) && !(target as Element).closest("button, a, input") && !row.querySelector('[data-slot="dialog-content"]')
+  return (
+    row.contains(target as Element) &&
+    !(target as Element).closest("button, a, input") &&
+    !row.querySelector('[data-slot="dialog-content"], [data-slot="menu-content"]')
+  )
 }
 
 /** A quiet one-line "nothing here" for a list inside a card; EmptyState is for a whole page. */

@@ -10,6 +10,8 @@ import {
   GlobeIcon,
   LinkIcon,
   ClockIcon,
+  CopyIcon,
+  EllipsisIcon,
   InfoIcon,
   LayoutGridIcon,
   ListIcon,
@@ -101,8 +103,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  createDialogController,
 } from "@/kits/keyframery/ui/dialog"
 import { Field, FieldLabel } from "@/kits/keyframery/ui/field"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/kits/keyframery/ui/menu"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/kits/keyframery/ui/popover"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
@@ -2552,8 +2556,23 @@ const EXPORTS = [
   { value: "code", label: "Deck code", about: "The code Piltover Archive and other Riftbound deck sites import." },
 ] as const
 
-/** `compact` (the decks list, the viewer on a phone): the key is just its icon at that size, named by a tooltip. */
-function ExportDialog({ deck, title, lines, compact }: { deck: Deck; title: string; lines: DraftLine[]; compact?: "icon-sm" | "icon-lg" }) {
+type DialogController = React.ComponentProps<typeof Dialog>["controller"]
+
+/** `compact` (the community's list, the viewer on a phone): the key is just its icon at that size, named by a tooltip.
+    With a `controller` it has no key of its own: a menu item opens it. */
+function ExportDialog({
+  deck,
+  title,
+  lines,
+  compact,
+  controller,
+}: {
+  deck: Deck
+  title: string
+  lines: DraftLine[]
+  compact?: "icon-sm" | "icon-lg"
+  controller?: DialogController
+}) {
   // A new key each opening starts the dialog afresh: the deck list, nothing copied yet.
   const [opened, setOpened] = useState(0)
   const trigger = (
@@ -2563,8 +2582,8 @@ function ExportDialog({ deck, title, lines, compact }: { deck: Deck; title: stri
     </DialogTrigger>
   )
   return (
-    <Dialog onOpenChange={(open: boolean) => open && setOpened((n) => n + 1)}>
-      {compact ? <Tip label="Share">{trigger}</Tip> : trigger}
+    <Dialog controller={controller} onOpenChange={(open: boolean) => open && setOpened((n) => n + 1)}>
+      {controller ? null : compact ? <Tip label="Share">{trigger}</Tip> : trigger}
       <DialogBackdrop />
       <DialogContent className="flex flex-col [--dialog-width:32rem]">
         <DialogClose variant="icon" />
@@ -2686,14 +2705,9 @@ function ExportFormats({ title, lines, tracking, children }: { title: string; li
   )
 }
 
-function DeleteDeckDialog({ title, onDelete }: { title: string; onDelete: () => void }) {
+function DeleteDeckDialog({ title, onDelete, controller }: { title: string; onDelete: () => void; controller: DialogController }) {
   return (
-    <Dialog>
-      <Tip label="Delete">
-        <DialogTrigger render={<Button size="icon-sm" variant="destructive" aria-label={labels.deleteDeck(title)} />}>
-          <Trash2Icon aria-hidden="true" />
-        </DialogTrigger>
-      </Tip>
+    <Dialog controller={controller}>
       <DialogBackdrop />
       <DialogContent>
         <div className="flex flex-col gap-6">
@@ -2711,10 +2725,55 @@ function DeleteDeckDialog({ title, onDelete }: { title: string; onDelete: () => 
   )
 }
 
+/** What only a deck's owner can do to it from the list. */
+type OwnDeckActions = Pick<ReturnType<typeof useMyDecks>, "remove" | "duplicate">
+
+/** What else can be done with one of the member's decks, in a menu (a sheet from the bottom on a phone). `edit`: editing
+    too, where the row has no room for its own key. */
+function DeckMenu({ deck, title, lines, edit, own }: { deck: Deck; title: string; lines: DraftLine[]; edit: boolean; own: OwnDeckActions }) {
+  const [share] = useState(() => createDialogController())
+  const [confirmDelete] = useState(() => createDialogController())
+  return (
+    <>
+      <Menu>
+        <Tip label="More">
+          <MenuTrigger render={<Button size="icon-sm" aria-label={labels.deckActions(title)} />}>
+            <EllipsisIcon aria-hidden="true" />
+          </MenuTrigger>
+        </Tip>
+        <MenuContent align="end">
+          {edit && (
+            <MenuItem render={<Link href={`/decks/${deck._id}`} />} aria-label={labels.editDeck(title)}>
+              <PencilIcon aria-hidden="true" />
+              Edit
+            </MenuItem>
+          )}
+          <MenuItem aria-label={labels.duplicateDeck(title)} onSelect={() => own.duplicate(deck)}>
+            <CopyIcon aria-hidden="true" />
+            Duplicate
+          </MenuItem>
+          <MenuItem aria-label={labels.exportDeck(title)} onSelect={() => void share.open()}>
+            <ShareIcon aria-hidden="true" />
+            Share
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem destructive aria-label={labels.deleteDeck(title)} onSelect={() => void confirmDelete.open()}>
+            <Trash2Icon aria-hidden="true" />
+            Delete
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <ExportDialog deck={deck} title={title} lines={lines} controller={share} />
+      <DeleteDeckDialog title={title} onDelete={() => own.remove(deck)} controller={confirmDelete} />
+    </>
+  )
+}
+
 /** One saved deck. A click anywhere on the row opens the viewer, except on the row's own buttons and links or inside
-    a dialog. Without `onDelete` it's someone's public deck in the community list:
-    its owner instead of where its cards are, and only viewing and exporting. */
-function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; onDelete?: () => void }) {
+    a dialog or menu. Without `own` it's someone's public deck in the community list: its owner instead of where its
+    cards are, and only viewing and exporting. */
+function DeckRow({ deck, onOpen, own }: { deck: Deck; onOpen: () => void; own?: OwnDeckActions }) {
+  const roomy = useMinWidth(640)
   const lines = deckLines(deck)
   const title = deckTitle(deck.name, lines)
   const legend = lines.find((l) => l.zone === "legend")?.card
@@ -2738,7 +2797,7 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
               {title}
             </ItemTitle>
             <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {!onDelete && `${deck.owner} · `}
+              {!own && `${deck.owner} · `}
               {total} / 40 cards · {formatDate(deck.updatedAt)}
               {/* Saved unfinished or illegal: it says so, and why on hover. */}
               {problems.length > 0 && (
@@ -2753,7 +2812,7 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
       <TableCell data-label="Colours">
         <Domains domains={legend?.domains} />
       </TableCell>
-      {onDelete && (
+      {own && (
       <TableCell data-label="Not in hand">
         <span className="flex flex-wrap gap-1">
           {/* A deck that doesn't track has nothing to say here. */}
@@ -2778,29 +2837,32 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
       )}
       <TableCell data-col="end">
         <span className="flex gap-1">
-          {/* A phone opens the viewer by tapping the row, which leaves the row's actions room. */}
+          {/* A phone opens the viewer by tapping the row, and keeps the rest in the menu. */}
           <Tip label="View">
             <Button size="icon-sm" variant="primary" className="max-sm:hidden" aria-label={labels.viewDeck(title)} onClick={onOpen}>
               <EyeIcon aria-hidden="true" />
             </Button>
           </Tip>
-          {onDelete && (
+          {own && roomy && (
             <Tip label="Edit">
               <Button size="icon-sm" aria-label={labels.editDeck(title)} render={<Link href={`/decks/${deck._id}`} />}>
                 <PencilIcon aria-hidden="true" />
               </Button>
             </Tip>
           )}
-          <ExportDialog deck={deck} title={title} lines={lines} compact="icon-sm" />
-          {onDelete && <DeleteDeckDialog title={title} onDelete={onDelete} />}
+          {own ? (
+            <DeckMenu deck={deck} title={title} lines={lines} edit={!roomy} own={own} />
+          ) : (
+            <ExportDialog deck={deck} title={title} lines={lines} compact="icon-sm" />
+          )}
         </span>
       </TableCell>
     </TableRow>
   )
 }
 
-/** A list of decks, each opening in the viewer. `onDelete`: the member's own, with where their cards are and editing. */
-function DeckList({ label, decks, onOpen, onDelete }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; onDelete?: (deck: Deck) => void }) {
+/** A list of decks, each opening in the viewer. `own`: the member's own, with where their cards are and editing. */
+function DeckList({ label, decks, onOpen, own }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; own?: OwnDeckActions }) {
   return (
     // data-labels="sr": on a phone the colours and tags speak for themselves, so their column names go to screen readers
     // only and the row's actions fit beside them, two lines in all (globals.css).
@@ -2809,13 +2871,13 @@ function DeckList({ label, decks, onOpen, onDelete }: { label: string; decks: De
         <TableRow>
           <TableHead>Deck</TableHead>
           <TableHead>Colours</TableHead>
-          {onDelete && <TableHead>Not in hand</TableHead>}
+          {own && <TableHead>Not in hand</TableHead>}
           <TableHead>Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {decks.map((deck) => (
-          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} onDelete={onDelete && (() => onDelete(deck))} />
+          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} own={own} />
         ))}
       </TableBody>
     </Table>
@@ -2824,10 +2886,10 @@ function DeckList({ label, decks, onOpen, onDelete }: { label: string; decks: De
 
 function MyDecks({ onOpen }: { onOpen: (deck: Deck) => void }) {
   const session = useSession()
-  const { loading, decks, remove } = useMyDecks()
+  const { loading, decks, ...own } = useMyDecks()
   if (!session.loading && !session.signedIn) return <SignedOut />
   if (decks.length === 0) return <EmptyNote>{loading || session.loading ? "Loading…" : "No decks yet. Build one, or import a list."}</EmptyNote>
-  return <DeckList label={labels.myDecks} decks={decks} onOpen={onOpen} onDelete={remove} />
+  return <DeckList label={labels.myDecks} decks={decks} onOpen={onOpen} own={own} />
 }
 
 function CommunityDecks({ onOpen }: { onOpen: (deck: Deck) => void }) {

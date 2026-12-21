@@ -18,7 +18,7 @@ import {
   type DeckZone,
   type ParsedLine,
 } from "../../convex/lib/decks"
-import { cardMeta, signatureTags, type Card } from "./cards"
+import { cardMeta, signatureNames, useLegends, type Card } from "./cards"
 import { decodeDeckCode, encodeDeckCode, parseCardCode } from "./deck-code"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
@@ -263,11 +263,20 @@ export const deckLines =(deck: Deck): DraftLine[] => deck.cards.flatMap((l) => (
 export function useMyDecks() {
   const decks = useQuery(api.decks.mine)
   const remove = useMutation(api.decks.remove)
+  const duplicate = useMutation(api.decks.duplicate)
   return {
     loading: decks === undefined,
     decks: decks ?? [],
     remove: (deck: Deck) =>
       void remove({ id: deck._id }).then(() => notify({ title: labels.deckDeleted(deckTitle(deck.name, deckLines(deck))) })),
+    /** Copies the deck into a new one, which tops the list. */
+    duplicate(deck: Deck) {
+      const title = deckTitle(deck.name, deckLines(deck))
+      void duplicate({ id: deck._id }).then(
+        () => notify({ title: labels.deckDuplicated(title) }),
+        (e) => notify({ title: labels.deckNotDuplicated(title), description: errorMessage(e) })
+      )
+    },
   }
 }
 
@@ -324,6 +333,7 @@ function printingsByName(cards: Card[], owned: Map<string, number>) {
 /** A deck being built or edited: what to browse, the cards so far, and saving, importing and exporting it. */
 export function useDeckDraft(deck?: Deck) {
   const catalogue = useQuery(api.catalog.list)
+  const legends = useLegends()
   const collection = useQuery(api.pool.mine)
   const saveDeck = useMutation(api.decks.save)
   const saveTracking = useMutation(api.decks.setTracking)
@@ -358,7 +368,7 @@ export function useDeckDraft(deck?: Deck) {
       zoneProblem(card, zone, legend) === null &&
       // Before the catalogue knows a card's type, it can't be sorted into a step; leave it out.
       card.type !== undefined &&
-      words.every((w) => cardKey([card.name, ...signatureTags(card)].join(" ")).includes(w)) &&
+      words.every((w) => cardKey([card.name, ...signatureNames(card, legends)].join(" ")).includes(w)) &&
       // A legend has every colour picked (two colours find its pair); other cards have any of them.
       (picked.length === 0 || picked[browse === "legend" ? "every" : "some"]((d) => card.domains?.includes(d))) &&
       (browse !== "cards" || !filters.type || card.type === filters.type) &&

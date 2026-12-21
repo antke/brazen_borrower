@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "convex/react"
 import { useState } from "react"
 import { api } from "../../convex/_generated/api"
-import { cardLabel, searchText, type Card } from "./cards"
+import { cardLabel, searchText, useLegends, type Card, type Legends } from "./cards"
 import { cardFinder, readCardList } from "./decks"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
@@ -15,9 +15,10 @@ export function usePool() {
   const pool = useQuery(api.pool.list)
   const [filter, setFilter] = useState("")
   const words = filter.trim().toLowerCase()
+  const legends = useLegends(words !== "")
   return {
     loading: pool === undefined,
-    rows: pool?.filter((r) => `${r.card ? searchText(r.card) : ""} ${r.owner.toLowerCase()}`.includes(words)) ?? [],
+    rows: pool?.filter((r) => `${r.card ? searchText(r.card, legends) : ""} ${r.owner.toLowerCase()}`.includes(words)) ?? [],
     filter,
     setFilter,
   }
@@ -61,12 +62,12 @@ export function sortCollection(rows: CollectionRow[], { key, direction }: Collec
 export type CollectionFilter = { filter: string; type: string; domains: string[] }
 
 /** A card passes when its searchText holds the text, it's the picked type, and it has any of the picked colours. */
-export function matchesCollection(card: Card | null, { filter, type, domains }: CollectionFilter) {
+export function matchesCollection(card: Card | null, { filter, type, domains }: CollectionFilter, legends: Legends) {
   const words = filter.trim().toLowerCase()
   if (!words && !type && domains.length === 0) return true
   return (
     card !== null &&
-    searchText(card).includes(words) &&
+    searchText(card, legends).includes(words) &&
     (!type || card.type === type) &&
     (domains.length === 0 || domains.some((d) => card.domains?.includes(d)))
   )
@@ -76,6 +77,7 @@ export function matchesCollection(card: Card | null, { filter, type, domains }: 
 export function useMyOffers() {
   const rows = useQuery(api.pool.mine)
   const catalogue = useQuery(api.catalog.list)
+  const legends = useLegends()
   const loans = useMyLoans()
   const [view, setView] = useState<CollectionView>("all")
   const [filter, setFilter] = useState("")
@@ -83,7 +85,7 @@ export function useMyOffers() {
   const [domains, setDomains] = useState<string[]>([])
   const [sort, setSort] = useState<CollectionSort>({ key: "name", direction: "ascending" })
   const everything = collectionRows(rows ?? [], loans.borrowed.flatMap((l) => l.items))
-  const all = everything.filter((r) => matchesCollection(r.card, { filter, type, domains }))
+  const all = everything.filter((r) => matchesCollection(r.card, { filter, type, domains }, legends))
   const setOffer = useMutation(api.pool.set)
   const setOfferStatus = useMutation(api.pool.setStatus)
   const [copies, setCopies] = useState(1)

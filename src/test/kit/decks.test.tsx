@@ -4,6 +4,7 @@ import { createElement } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { parseDeckCode } from "@/core/decks"
 import { labels } from "@/core/labels"
+import { onNotice } from "@/core/notices"
 import { catalogue, members, mutations, queries, session } from "@/test/convex-mock"
 import { kitCases } from "./kits"
 
@@ -126,8 +127,11 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(within(table).getByRole("img", { name: "Posted: 1" })).toBeTruthy()
     // Saved with only a legend and champion: it's in the list, marked invalid, with why on hover.
     expect(within(table).getByText(labels.invalidDeck).getAttribute("title")).toContain("Main deck: 0 of 39")
-    expect(screen.getByRole("link", { name: labels.editDeck(title) }).getAttribute("href")).toBe("/decks/d1")
-    await user.click(screen.getByRole("button", { name: labels.exportDeck(title) }))
+    // On a phone (as the tests lay out) every action is in the row's menu.
+    const more = screen.getByRole("button", { name: labels.deckActions(title) })
+    await user.click(more)
+    expect(screen.getByRole("menuitem", { name: labels.editDeck(title) }).getAttribute("href")).toBe("/decks/d1")
+    await user.click(screen.getByRole("menuitem", { name: labels.exportDeck(title) }))
     expect((screen.getByRole("textbox", { name: labels.deckList }) as HTMLTextAreaElement).value).toBe(
       "Legend:\n1 Riven, The Exile\n\nChampion:\n1 Riven, Broken Blade\n"
     )
@@ -141,11 +145,35 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     ])
     // The dialog sits inside the row: neither its text nor a drag let go outside it opens the deck; the row itself does.
     await user.click(screen.getByRole("heading", { name: title }))
-    fireEvent.click(screen.getByRole("button", { name: labels.exportDeck(title), hidden: true }).parentElement!)
+    fireEvent.click(more.parentElement!)
     expect(nav.params().get("deck")).toBeNull()
     await user.keyboard("{Escape}")
     await user.click(within(table).getByText(title))
     expect(nav.params().get("deck")).toBe("d1")
+  })
+
+  test("a deck is duplicated or, once confirmed, deleted from its row's menu, without opening it", async () => {
+    queries["decks:mine"] = [{ _id: "d1", ownerId: "u1", owner: "Alice", mine: true, name: "Exile", updatedAt: 1, cards: [{ cardId: "c9", quantity: 1, zone: "legend", status: "available", card: legend }] }]
+    const notices: string[] = []
+    const stop = onNotice((n) => notices.push(n.title))
+    const user = userEvent.setup()
+    render(<DecksPage />)
+    const choose = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: labels.deckActions("Exile") }))
+      await user.click(screen.getByRole("menuitem", { name }))
+    }
+    await choose(labels.duplicateDeck("Exile"))
+    expect(mutations["decks:duplicate"]).toHaveBeenCalledExactlyOnceWith({ id: "d1" })
+    mutations["decks:duplicate"].mockRejectedValueOnce(new Error("Offline"))
+    await choose(labels.duplicateDeck("Exile"))
+    expect(notices).toEqual([labels.deckDuplicated("Exile"), labels.deckNotDuplicated("Exile")])
+
+    await choose(labels.deleteDeck("Exile"))
+    expect(mutations["decks:remove"]).not.toHaveBeenCalled()
+    await user.click(within(screen.getByRole("dialog", { name: "Delete Exile?" })).getByRole("button", { name: "Delete deck" }))
+    expect(mutations["decks:remove"]).toHaveBeenCalledExactlyOnceWith({ id: "d1" })
+    expect(nav.params().get("deck")).toBeNull()
+    stop()
   })
 
   test("a deck is built step by step: a legend, then only its champions and colours, then saved with each card's status", async () => {
@@ -766,15 +794,18 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("button", { name: labels.selectCards })).toBeTruthy()
   })
 
-  test("searching a champion's name in the builder finds their signature card", async () => {
-    queries["catalog:list"] = [...deckCatalogue, { ...unit, _id: "c4", name: "Blade of the Exile", type: "Spell", supertype: "Signature", tags: ["Riven"] }]
+  test("searching a champion's name or legend title in the builder finds their signature card", async () => {
+    queries["catalog:list"] = [...deckCatalogue, { ...unit, _id: "c4", name: "Shattered Blade", type: "Spell", supertype: "Signature", tags: ["Riven"] }]
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
     await goToStep(user, "Cards")
     await user.click(screen.getByRole("button", { name: labels.searchDeckCards }))
     await user.type(screen.getByRole("textbox", { name: labels.searchDeckCards }), "riven")
-    expect(screen.getByRole("button", { name: labels.addToDeck("Blade of the Exile", "main deck") })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") })).toBeNull()
+    const offered = (name: string) => screen.queryByRole("button", { name: labels.addToDeck(name, "main deck") }) !== null
+    expect([offered("Shattered Blade"), offered("Calm Unit")]).toEqual([true, false])
+    await user.clear(screen.getByRole("textbox", { name: labels.searchDeckCards }))
+    await user.type(screen.getByRole("textbox", { name: labels.searchDeckCards }), "the exile")
+    expect([offered("Shattered Blade"), offered("Calm Unit")]).toEqual([true, false])
   })
 
   test("clicking a card's art adds it to the main deck once the legend and chosen champion are in", async () => {
