@@ -113,9 +113,9 @@ export function LoanDetailsDialog({
 
           <ErrorAlert message={error} />
 
-          {/* Only a loan that's still out has actions; on a phone they share the width half and half. */}
+          {/* Only a loan that's still out has actions; on a phone each takes the whole width. */}
           {editable && (
-            <DialogFooter className="mt-auto max-sm:grid max-sm:grid-cols-2">
+            <DialogFooter className="mt-auto max-sm:grid max-sm:grid-cols-1">
               <Button
                 onClick={() => {
                   markReturned(loan)

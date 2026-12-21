@@ -832,8 +832,8 @@ function ReviewStatuses({
                         {held.lent} lent
                       </ItemDescription>
                     </ItemContent>
-                    {/* One row of icon chips, each with its copies; the name is a quick tooltip away. */}
-                    <ItemActions role="group" aria-label={labels.cardStatuses(card.name)} className="flex-nowrap gap-1.5">
+                    {/* Icon chips, each with its copies; the name is a quick tooltip away. One row where they fit (globals.css). */}
+                    <ItemActions role="group" aria-label={labels.cardStatuses(card.name)} data-status-chips="" className="gap-1.5">
                       <StatusChips name={card.name} copies={edits[i]} onShift={shift} />
                     </ItemActions>
                   </Item>

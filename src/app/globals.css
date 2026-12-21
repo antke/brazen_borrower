@@ -740,6 +740,14 @@ button[data-card-line] {
 [data-status-chip][data-held] {
   --button-face: color-mix(in oklch, var(--status) 24%, var(--background));
 }
+/* Six pills need about 750px. Where the dialog is narrower they go under the card's name, on as many lines as it takes. */
+@media (max-width: 1023.98px) {
+  [data-status-chips] {
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    padding: 0 0 0.75rem 0.75rem;
+  }
+}
 [data-chip-count] {
   min-width: 2ch;
   text-align: start;
@@ -875,7 +883,7 @@ button[data-card-line] {
 /* On a phone the deck's actions move down to the tab row, so only the title keeps clear of the corner close key. It's
    smaller there, one line cut short, leaving the height to the cards. */
 @media (max-width: 39.99rem) {
-  [data-deck-viewer] [data-slot="dialog-header"] {
+  [data-slot="dialog-header"]:has([data-deck-title]) {
     padding-right: 0;
   }
   [data-deck-title] {
@@ -1086,6 +1094,25 @@ button[data-card-line] {
   ::view-transition-new(*) {
     animation: none !important;
   }
+}
+
+/* Popups render inside whatever opened them, so one opened from a table row would inherit the cell's single-line text and
+   run past its own edge. They wrap, and a word too long for a line (a name without spaces) breaks. */
+:is(
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"],
+  [data-slot="tooltip-content"],
+  [data-slot="toast"]
+) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* An alert's text is a grid item, which only shrinks under a long word if that word may break anywhere. */
+[data-slot="alert-description"] {
+  overflow-wrap: anywhere;
 }
 
 /* A closed dialog stays invisible. When its fade-out ends, the primitive drops data-ending-style a
