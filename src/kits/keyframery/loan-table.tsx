@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { formatDate } from "@/core/format"
 import type { Loan } from "@/core/loans"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/kits/keyframery/ui/table"
-import { EmptyNote } from "./fields"
+import { EmptyNote, pressedRow } from "./fields"
 import { LoanDetailsDialog } from "./loan-details-dialog"
 
 /** A last column; `label` names its value when a phone shows it beside the cards (an action needs none). */
@@ -51,17 +51,14 @@ export function LoanTable({
 }
 
 /** One loan. Its cards cell is the button that opens the loan; a click anywhere else on the row opens
-    it too, except on the row's own controls or inside the dialog (React events bubble out of portals). */
+    it too, except on the row's own controls or inside the dialog. */
 function LoanRow({ loan, extra, canReturn }: { loan: Loan; extra?: Extra; canReturn: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <TableRow
       data-moves=""
       data-clickable=""
-      onClick={(event) => {
-        const target = event.target as Element
-        if (event.currentTarget.contains(target) && !target.closest("button, a, input")) setOpen(true)
-      }}
+      onClick={(event) => pressedRow(event) && setOpen(true)}
     >
       <TableCell data-label="Lent">{formatDate(loan.lentAt)}</TableCell>
       <TableCell data-label="Lender">{loan.lender.name}</TableCell>

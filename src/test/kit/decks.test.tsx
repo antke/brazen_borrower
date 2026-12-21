@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createElement } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -139,6 +139,13 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
       { name: `${legend.set}-${legend.number}`, quantity: 1 },
       { name: `${champion.set}-${champion.number}`, quantity: 1, zone: "champion" },
     ])
+    // The dialog sits inside the row: neither its text nor a drag let go outside it opens the deck; the row itself does.
+    await user.click(screen.getByRole("heading", { name: title }))
+    fireEvent.click(screen.getByRole("button", { name: labels.exportDeck(title), hidden: true }).parentElement!)
+    expect(nav.params().get("deck")).toBeNull()
+    await user.keyboard("{Escape}")
+    await user.click(within(table).getByText(title))
+    expect(nav.params().get("deck")).toBe("d1")
   })
 
   test("a deck is built step by step: a legend, then only its champions and colours, then saved with each card's status", async () => {
@@ -251,6 +258,21 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     await user.click(screen.getByRole("switch", { name: labels.trackCards }))
     expect(mutations["decks:setTracking"]).toHaveBeenCalledWith({ id: "d1", tracking: true })
     expect(screen.getByRole("group", { name: labels.statusFilters })).toBeTruthy()
+  })
+
+  test("editing a deck starts at the first pick it still needs: its cards once the legend and champion are in", async () => {
+    const line = (card: typeof legend, zone: string) => ({ cardId: card._id, quantity: 1, zone, status: "available", card })
+    const deck = (_id: string, cards: object[]) => ({ _id, ownerId: "u1", owner: "Alice", mine: true, name: _id, updatedAt: 1, cards })
+    queries["decks:mine"] = [
+      deck("d1", [line(legend, "legend"), line(champion, "champion")]),
+      deck("d2", [line(legend, "legend")]),
+      deck("d3", [line(champion, "champion")]),
+    ]
+    for (const [id, step] of [["d1", "Cards"], ["d2", "Champions"], ["d3", "Legends"], ["new", "Legends"]]) {
+      const { unmount } = render(<DeckBuilderPage id={id} />)
+      expect(screen.getByRole("button", { name: labels.browseStep(step) })).toBeTruthy()
+      unmount()
+    }
   })
 
   test("the Import list dialog closes on a clean import, says which cards a partial one left out, and changes nothing on a failed one", async () => {

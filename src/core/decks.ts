@@ -329,7 +329,8 @@ export function useDeckDraft(deck?: Deck) {
   const saveTracking = useMutation(api.decks.setTracking)
   const [name, setName] = useState(deck?.name ?? "")
   const [lines, setLines] = useState<DraftLine[]>(() => (deck ? deckLines(deck) : []))
-  const [browse, setBrowse] = useState<Browse>("legend")
+  // Starts at the first pick the deck still needs: one with its legend and champion goes straight to its cards.
+  const [browse, setBrowse] = useState<Browse>(() => (["legend", "champion"] as const).find((zone) => !lines.some((l) => l.zone === zone)) ?? "cards")
   const [filters, setFilters] = useState<DeckFilters>(NO_FILTERS)
   const [error, setError] = useState("")
   // Whether the deck shows its cards' statuses. A new deck hasn't said (undefined): its check step asks, and it's off

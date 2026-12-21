@@ -110,7 +110,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/kits/keyframery/ui/seg
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/kits/keyframery/ui/tabs"
 import { Textarea } from "@/kits/keyframery/ui/textarea"
 import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape, useBump } from "./cards"
-import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, SearchInput, SwitchField, Tip } from "./fields"
+import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, pressedRow, SearchInput, SwitchField, Tip } from "./fields"
 import { PageHeader, SignIn } from "./shell"
 import { MatZone, Playmat, TableCard } from "./table"
 
@@ -2712,7 +2712,7 @@ function DeleteDeckDialog({ title, onDelete }: { title: string; onDelete: () => 
 }
 
 /** One saved deck. A click anywhere on the row opens the viewer, except on the row's own buttons and links or inside
-    a dialog (React events bubble out of portals). Without `onDelete` it's someone's public deck in the community list:
+    a dialog. Without `onDelete` it's someone's public deck in the community list:
     its owner instead of where its cards are, and only viewing and exporting. */
 function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; onDelete?: () => void }) {
   const lines = deckLines(deck)
@@ -2724,10 +2724,7 @@ function DeckRow({ deck, onOpen, onDelete }: { deck: Deck; onOpen: () => void; o
   return (
     <TableRow
       data-clickable=""
-      onClick={(event) => {
-        const target = event.target as Element
-        if (event.currentTarget.contains(target) && !target.closest("button, a, input")) onOpen()
-      }}
+      onClick={(event) => pressedRow(event) && onOpen()}
     >
       <TableCell data-col="main">
         <Item className="sm:min-w-56">
