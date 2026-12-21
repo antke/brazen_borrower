@@ -18,7 +18,7 @@ import {
   type DeckZone,
   type ParsedLine,
 } from "../../convex/lib/decks"
-import { cardMeta, type Card } from "./cards"
+import { cardMeta, signatureTags, type Card } from "./cards"
 import { decodeDeckCode, encodeDeckCode, parseCardCode } from "./deck-code"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
@@ -358,7 +358,7 @@ export function useDeckDraft(deck?: Deck) {
       zoneProblem(card, zone, legend) === null &&
       // Before the catalogue knows a card's type, it can't be sorted into a step; leave it out.
       card.type !== undefined &&
-      words.every((w) => cardKey(card.name).includes(w)) &&
+      words.every((w) => cardKey([card.name, ...signatureTags(card)].join(" ")).includes(w)) &&
       // A legend has every colour picked (two colours find its pair); other cards have any of them.
       (picked.length === 0 || picked[browse === "legend" ? "every" : "some"]((d) => card.domains?.includes(d))) &&
       (browse !== "cards" || !filters.type || card.type === filters.type) &&

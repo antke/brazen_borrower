@@ -766,6 +766,17 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("button", { name: labels.selectCards })).toBeTruthy()
   })
 
+  test("searching a champion's name in the builder finds their signature card", async () => {
+    queries["catalog:list"] = [...deckCatalogue, { ...unit, _id: "c4", name: "Blade of the Exile", type: "Spell", supertype: "Signature", tags: ["Riven"] }]
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await goToStep(user, "Cards")
+    await user.click(screen.getByRole("button", { name: labels.searchDeckCards }))
+    await user.type(screen.getByRole("textbox", { name: labels.searchDeckCards }), "riven")
+    expect(screen.getByRole("button", { name: labels.addToDeck("Blade of the Exile", "main deck") })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: labels.addToDeck("Calm Unit", "main deck") })).toBeNull()
+  })
+
   test("clicking a card's art adds it to the main deck once the legend and chosen champion are in", async () => {
     const user = userEvent.setup()
     const { container } = render(<DeckBuilderPage id="new" />)
