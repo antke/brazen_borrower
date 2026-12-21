@@ -39,7 +39,7 @@ export function DomainIcon({ domain, size = 16 }: { domain: string; size?: numbe
 export function Domains({ domains }: { domains?: string[] }) {
   const coloured = domains?.filter((d) => d in DOMAIN_ICONS) ?? []
   return coloured.length ? (
-    <span role="img" aria-label={coloured.join(" and ")} title={coloured.join(" and ")} className="flex gap-1">
+    <span role="img" aria-label={coloured.join(" and ")} title={coloured.join(" and ")} className="flex shrink-0 gap-1">
       {coloured.map((d) => (
         <DomainIcon key={d} domain={d} size={18} />
       ))}

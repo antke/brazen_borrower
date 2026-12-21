@@ -523,6 +523,7 @@ function DeckCard({
     onClick: select.toggle,
   }
   // A click on the card takes one copy out (of its last status); its corner button opens the copies and statuses.
+  // On a touch screen those keys cover the whole card (globals.css), so a tap that misses one never takes a copy out.
   // Viewing, the card can't lose copies, so a click opens the statuses instead.
   const press =
     picking ||
@@ -2771,15 +2772,33 @@ function DeckMenu({ deck, title, lines, edit, own }: { deck: Deck; title: string
 
 /** One saved deck. A click anywhere on the row opens the viewer, except on the row's own buttons and links or inside
     a dialog or menu. Without `own` it's someone's public deck in the community list: its owner instead of where its
-    cards are, and only viewing and exporting. */
-function DeckRow({ deck, onOpen, own }: { deck: Deck; onOpen: () => void; own?: OwnDeckActions }) {
-  const roomy = useMinWidth(640)
+    cards are, and only viewing and exporting. Without `roomy` (a phone) it's one compact row: the colours sit beside
+    the name and the tags join the details under it, instead of having columns of their own. */
+function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void; own?: OwnDeckActions; roomy: boolean }) {
   const lines = deckLines(deck)
   const title = deckTitle(deck.name, lines)
   const legend = lines.find((l) => l.zone === "legend")?.card
   const total = lines.filter((l) => l.zone === "main" || l.zone === "champion").reduce((sum, l) => sum + l.quantity, 0)
   const away = statusCounts(lines)
   const { problems } = deckIssues(lines)
+  // Where the cards that aren't in hand are; a deck that doesn't track has nothing to say.
+  const tags =
+    !own || deck.tracking === false ? null : away.size === 0 ? (
+      <Badge variant="outline">{roomy ? "All in hand" : "In hand"}</Badge>
+    ) : (
+      // A tag per status, its count and icon in the status's colour; the name on hover, the whole to screen readers.
+      STATUSES.filter((s) => away.has(s.status)).map(({ status, label }) => {
+        const Icon = STATUS_ICONS[status]
+        return (
+          <Tip key={status} label={label}>
+            <Badge data-status={status} role="img" aria-label={`${label}: ${away.get(status)}`}>
+              <span data-tag-count="">{away.get(status)}</span>
+              <Icon aria-hidden="true" />
+            </Badge>
+          </Tip>
+        )
+      })
+    )
   return (
     <TableRow
       data-clickable=""
@@ -2793,47 +2812,37 @@ function DeckRow({ deck, onOpen, own }: { deck: Deck; onOpen: () => void; own?: 
             </ItemMedia>
           )}
           <ItemContent>
-            <ItemTitle className="block max-w-full truncate" title={title}>
-              {title}
+            <ItemTitle className="max-w-full">
+              <span className="min-w-0 truncate" title={title}>
+                {title}
+              </span>
+              {!roomy && <Domains domains={legend?.domains} />}
             </ItemTitle>
-            <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {!own && `${deck.owner} · `}
-              {total} / 40 cards · {formatDate(deck.updatedAt)}
-              {/* Saved unfinished or illegal: it says so, and why on hover. */}
-              {problems.length > 0 && (
-                <Badge variant="destructive" title={problems.join(". ")}>
-                  {labels.invalidDeck}
-                </Badge>
-              )}
-            </ItemDescription>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {!own && `${deck.owner} · `}
+                {total} / 40 cards · {formatDate(deck.updatedAt)}
+                {/* Saved unfinished or illegal: it says so, and why on hover. */}
+                {problems.length > 0 && (
+                  <Badge variant="destructive" title={problems.join(". ")}>
+                    {labels.invalidDeck}
+                  </Badge>
+                )}
+              </ItemDescription>
+              {!roomy && tags}
+            </div>
           </ItemContent>
         </Item>
       </TableCell>
-      <TableCell data-label="Colours">
-        <Domains domains={legend?.domains} />
-      </TableCell>
-      {own && (
-      <TableCell data-label="Not in hand">
-        <span className="flex flex-wrap gap-1">
-          {/* A deck that doesn't track has nothing to say here. */}
-          {deck.tracking === false ? null : away.size === 0 ? (
-            <Badge variant="outline">All in hand</Badge>
-          ) : (
-            // A tag per status, its count and icon in the status's colour; the name on hover, the whole to screen readers.
-            STATUSES.filter((s) => away.has(s.status)).map(({ status, label }) => {
-              const Icon = STATUS_ICONS[status]
-              return (
-                <Tip key={status} label={label}>
-                  <Badge data-status={status} role="img" aria-label={`${label}: ${away.get(status)}`}>
-                    <span data-tag-count="">{away.get(status)}</span>
-                    <Icon aria-hidden="true" />
-                  </Badge>
-                </Tip>
-              )
-            })
-          )}
-        </span>
-      </TableCell>
+      {roomy && (
+        <TableCell>
+          <Domains domains={legend?.domains} />
+        </TableCell>
+      )}
+      {roomy && own && (
+        <TableCell>
+          <span className="flex flex-wrap gap-1">{tags}</span>
+        </TableCell>
       )}
       <TableCell data-col="end">
         <span className="flex gap-1">
@@ -2863,21 +2872,21 @@ function DeckRow({ deck, onOpen, own }: { deck: Deck; onOpen: () => void; own?: 
 
 /** A list of decks, each opening in the viewer. `own`: the member's own, with where their cards are and editing. */
 function DeckList({ label, decks, onOpen, own }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; own?: OwnDeckActions }) {
+  const roomy = useMinWidth(640)
   return (
-    // data-labels="sr": on a phone the colours and tags speak for themselves, so their column names go to screen readers
-    // only and the row's actions fit beside them, two lines in all (globals.css).
-    <Table aria-label={label} data-flow="" data-labels="sr">
+    // data-compact: on a phone each deck is one low row, its art nearly as tall as the row (globals.css).
+    <Table aria-label={label} data-compact="">
       <TableHeader>
         <TableRow>
           <TableHead>Deck</TableHead>
-          <TableHead>Colours</TableHead>
-          {own && <TableHead>Not in hand</TableHead>}
+          {roomy && <TableHead>Colours</TableHead>}
+          {roomy && own && <TableHead>Not in hand</TableHead>}
           <TableHead>Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {decks.map((deck) => (
-          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} own={own} />
+          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} own={own} roomy={roomy} />
         ))}
       </TableBody>
     </Table>
