@@ -1,7 +1,7 @@
 "use client"
 
 import { SignInButton, SignOutButton, useClerk } from "@clerk/nextjs"
-import { CircleUserIcon, DownloadIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, Sun } from "lucide-react"
+import { CircleUserIcon, DownloadIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, PlusIcon, ShareIcon, SquarePlusIcon, Sun } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -15,6 +15,7 @@ import mark from "@/images/borrower_mark.png"
 import { Button } from "@/kits/keyframery/ui/button"
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/kits/keyframery/ui/dialog"
 import { Input } from "@/kits/keyframery/ui/input"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/kits/keyframery/ui/item"
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/kits/keyframery/ui/menu"
 import { Tip } from "./fields"
 import { ToastRegion, toast } from "@/kits/keyframery/ui/toast"
@@ -84,14 +85,14 @@ export function Shell({ children }: { children: ReactNode }) {
       <ToastRegion />
       <header className="shrink-0 border-b">
         {/* One row, so the page keeps the height. A phone has the mark without the name, the nav as a segmented control
-            (four equal segments in one track, so it reads as navigation rather than stray links) and the account in a
-            menu. */}
+            (segments in one track, each as wide as its word, so they fit on one row) and the account in a menu. Touch screens
+            of any width get that menu too: it's where installing the app is. */}
         <div className={`mx-auto grid w-full ${width} grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-4 sm:py-2.5`}>
           <span className="flex items-center gap-2.5">
             <Image src={mark} alt="" width={40} height={40} priority className="-my-1.5 size-8 sm:size-10" />
             <span className="font-display text-lg leading-none max-sm:sr-only">Brazen Borrower</span>
           </span>
-          <nav aria-label="Main" className="grid grid-cols-4 gap-0.5 rounded-xl border p-0.5 sm:flex sm:gap-1 sm:rounded-none sm:border-0 sm:p-0">
+          <nav aria-label="Main" className="grid grid-flow-col overflow-x-auto rounded-xl border p-0.5 sm:flex sm:gap-1 sm:overflow-visible sm:rounded-none sm:border-0 sm:p-0">
             {links.map((link) => (
               <Link
                 key={link.href}
@@ -111,10 +112,10 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="justify-self-end">
-            <div className="sm:hidden">
+            <div className="sm:pointer-fine:hidden">
               <AccountMenu />
             </div>
-            <div className="max-sm:hidden">
+            <div className="hidden sm:pointer-fine:block">
               <Account />
             </div>
           </div>
@@ -125,7 +126,15 @@ export function Shell({ children }: { children: ReactNode }) {
   )
 }
 
-/** A phone's account key: the member's name, the theme, installing the app and signing in or out, in a menu (a sheet
+/** Installing by hand on an iPhone, each step with the icon to look for. Safari's layouts differ: some keep Share behind
+    a menu button, and an app's built-in browser may not offer Add to Home Screen at all. */
+const iosSteps = [
+  { icon: ShareIcon, title: "Tap Share", about: "No Share button? Tap the menu button beside the address first." },
+  { icon: SquarePlusIcon, title: "Tap Add to Home Screen", about: "Scroll down to find it. Not there? Open this page in Safari and try again." },
+  { icon: PlusIcon, title: "Tap Add", about: "If you see Open as Web App, leave it on." },
+]
+
+/** A phone's or tablet's account key: the member's name, the theme, installing the app and signing in or out, in a menu (a sheet
     from the bottom), so the header keeps to one row. Installing is tucked in here, never pressed on anyone: it shows
     only where the browser can install and the app isn't installed yet. */
 function AccountMenu() {
@@ -174,15 +183,33 @@ function AccountMenu() {
       <DialogBackdrop />
       <DialogContent>
         <DialogClose variant="icon" />
-        <DialogHeader>
-          <DialogTitle>{labels.installApp}</DialogTitle>
-          <DialogDescription>
-            In Safari, tap Share, then Add to Home Screen. Brazen Borrower then opens from its own icon, in a window of its own.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button />}>Done</DialogClose>
-        </DialogFooter>
+        <div className="flex flex-col gap-6">
+          <DialogHeader>
+            <DialogTitle>{labels.installApp}</DialogTitle>
+            <DialogDescription>
+              Add Brazen Borrower to your Home Screen, and it opens from its own icon like any other app.
+            </DialogDescription>
+          </DialogHeader>
+          <ItemGroup className="gap-2">
+            {iosSteps.map(({ icon: Icon, title, about }, i) => (
+              <Item key={title} variant="muted" size="sm">
+                <ItemMedia variant="icon">
+                  <Icon aria-hidden="true" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
+                    {i + 1}. {title}
+                  </ItemTitle>
+                  {/* Unclamped: the kit cuts descriptions at two lines. */}
+                  <ItemDescription className="line-clamp-none">{about}</ItemDescription>
+                </ItemContent>
+              </Item>
+            ))}
+          </ItemGroup>
+          <DialogFooter>
+            <DialogClose render={<Button />}>Done</DialogClose>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
     </>
