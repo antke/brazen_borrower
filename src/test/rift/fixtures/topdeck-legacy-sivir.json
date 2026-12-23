@@ -1,0 +1,140 @@
+{
+  "decklist": "~~Legend~~\\n1 Sivir, Battle Mistress\\n\\n~~Runes~~\\n6 Body Rune\\n6 Chaos Rune\\n\\n~~Battlefields~~\\n1 Aspirant\\'s Climb\\n1 Forgotten Monument\\n1 Sigil of the Storm\\n\\n~~Mainboard~~\\n3 Catalyst of Aeons\\n3 Dazzling Aurora\\n3 Elder Dragon\\n1 Fading Memories\\n3 Flurry of Blades\\n3 Gust\\n2 Last Rites\\n3 Lunar Boon\\n1 Mindsplitter\\n3 Mobilize\\n1 Pack of Wonders\\n3 Sabotage\\n3 Scryer\\'s Bloom\\n1 Sivir, Mercenary\\n3 Stacked Deck\\n1 The Harrowing\\n3 Treasure Trove\\n\\n~~Sideboard~~\\n2 Akshan, Mischievous\\n1 Annie, Stubborn\\n2 Challenge\\n1 Heedless Resurrection\\n1 Mindsplitter\\n1 Pack of Wonders\\n",
+  "deckObj": {
+    "Legend": {
+      "Sivir, Battle Mistress": {
+        "id": "SFD-203",
+        "count": 1
+      }
+    },
+    "Runes": {
+      "Body Rune": {
+        "id": "OGN-126",
+        "count": 6
+      },
+      "Chaos Rune": {
+        "id": "OGN-166",
+        "count": 6
+      }
+    },
+    "Battlefields": {
+      "Aspirant's Climb": {
+        "id": "OGN-276",
+        "count": 1
+      },
+      "Forgotten Monument": {
+        "id": "SFD-209",
+        "count": 1
+      },
+      "Sigil of the Storm": {
+        "id": "OGN-287",
+        "count": 1
+      }
+    },
+    "Mainboard": {
+      "Catalyst of Aeons": {
+        "id": "OGN-138",
+        "count": 3
+      },
+      "Dazzling Aurora": {
+        "id": "OGN-160",
+        "count": 3
+      },
+      "Elder Dragon": {
+        "id": "UNL-118",
+        "count": 3
+      },
+      "Fading Memories": {
+        "id": "OGN-180",
+        "count": 1
+      },
+      "Flurry of Blades": {
+        "id": "OGN-133",
+        "count": 3
+      },
+      "Gust": {
+        "id": "OGN-169",
+        "count": 3
+      },
+      "Last Rites": {
+        "id": "SFD-150",
+        "count": 2
+      },
+      "Lunar Boon": {
+        "id": "UNL-125",
+        "count": 3
+      },
+      "Mindsplitter": {
+        "id": "OGN-192",
+        "count": 1
+      },
+      "Mobilize": {
+        "id": "OGN-134",
+        "count": 3
+      },
+      "Pack of Wonders": {
+        "id": "OGN-181",
+        "count": 1
+      },
+      "Sabotage": {
+        "id": "OGN-156",
+        "count": 3
+      },
+      "Scryer's Bloom": {
+        "id": "UNL-136",
+        "count": 3
+      },
+      "Sivir, Mercenary": {
+        "id": "SFD-143",
+        "count": 1
+      },
+      "Stacked Deck": {
+        "id": "OGN-183",
+        "count": 3
+      },
+      "The Harrowing": {
+        "id": "OGN-198",
+        "count": 1
+      },
+      "Treasure Trove": {
+        "id": "OGN-186",
+        "count": 3
+      }
+    },
+    "Sideboard": {
+      "Akshan, Mischievous": {
+        "id": "SFD-109",
+        "count": 2
+      },
+      "Annie, Stubborn": {
+        "id": "OGS-010",
+        "count": 1
+      },
+      "Challenge": {
+        "id": "OGN-128",
+        "count": 2
+      },
+      "Heedless Resurrection": {
+        "id": "UNL-142",
+        "count": 1
+      },
+      "Mindsplitter": {
+        "id": "OGN-192",
+        "count": 1
+      },
+      "Pack of Wonders": {
+        "id": "OGN-181",
+        "count": 1
+      }
+    },
+    "metadata": {
+      "game": "Riftbound",
+      "format": "Constructed"
+    }
+  },
+  "wins": 8,
+  "losses": 1,
+  "draws": 1,
+  "byes": 0,
+  "id": "sanitized-legacy-sivir"
+}

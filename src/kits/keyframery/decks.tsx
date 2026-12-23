@@ -4,6 +4,7 @@ import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   GalleryHorizontalEndIcon,
+  ChartNoAxesColumnIcon,
   CheckIcon,
   ClipboardPasteIcon,
   EyeIcon,
@@ -116,6 +117,8 @@ import { Textarea } from "@/kits/keyframery/ui/textarea"
 import { CardArt, CardLine, CardRow, CardStamp, CardThumb, CardTile, DOMAIN_ICONS, LARGE_PREVIEW, DomainIcon, Domains, isLandscape, useBump } from "./cards"
 import { ChoiceSelect, Copies, EmptyNote, EmptyState, ErrorAlert, pressedRow, SearchInput, SwitchField, Tip } from "./fields"
 import { PageHeader, SignIn } from "./shell"
+import { tournamentDraft, tournamentLines, useTournamentLibrary } from "@/core/tournaments"
+import { TournamentComparison } from "./tournament-comparison"
 import { MatZone, Playmat, TableCard } from "./table"
 
 const zoneLabel = (zone: DeckZone) => ZONES.find((z) => z.zone === zone)!.label.toLowerCase()
@@ -136,7 +139,7 @@ function Note({ warn, title, children }: { warn?: boolean; title?: string; child
   )
 }
 
-function Filters({ draft }: { draft: DeckDraft }) {
+function Filters({ draft, compare }: { draft: DeckDraft; compare?: React.ReactNode }) {
   const { filters, setFilters } = draft
   // A phone's head (below sm) is one row of icon keys, as the deck's toolbar: the search opens in their place, and the
   // type, colours and collection are in a sheet.
@@ -170,6 +173,7 @@ function Filters({ draft }: { draft: DeckDraft }) {
       <Button size="sm" variant={filters.owned ? "primary" : "default"} aria-pressed={filters.owned} onClick={() => setFilters({ owned: !filters.owned })}>
         {labels.ownedOnly}
       </Button>
+      {!compact && compare}
     </div>
   )
   const types = draft.browse === "cards" && (
@@ -235,6 +239,7 @@ function Filters({ draft }: { draft: DeckDraft }) {
           </PopoverContent>
         </Popover>
         <div className="ml-auto" />
+        {compare}
         <Button size="icon-sm" aria-label={labels.searchDeckCards} onClick={() => setSearching(true)}>
           <SearchIcon aria-hidden="true" />
         </Button>
@@ -299,6 +304,7 @@ function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; o
                 card={card}
                 onArtClick={artAdds && draft.room(card, targets[0]) > 0 ? () => (draft.add(card, targets[0]), onAdd?.(card._id)) : undefined}
                 count={copies}
+                inDeck={copies > 0}
                 versions={draft.versions(card).length}
                 detail={!draft.tracking || held.free + held.borrowed + held.lent === 0 ? "" : `${held.free + held.borrowed} free`}
               >
@@ -406,6 +412,21 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
 
 function Browser({ draft, onAdd }: { draft: DeckDraft; onAdd?: (cardId: string) => void }) {
   const compact = !useMinWidth(640)
+  const [comparing, setComparing] = useState(false)
+  const iconOnly = !useMinWidth(375)
+  const legend = draft.legend && baseName(draft.legend.name)
+  const compare = draft.browse === "cards" && legend && (
+    <Button
+      size={iconOnly ? "icon-sm" : "sm"}
+      variant={comparing ? "primary" : "default"}
+      aria-pressed={comparing}
+      aria-label={labels.compareTournaments}
+      onClick={() => setComparing(!comparing)}
+    >
+      <ChartNoAxesColumnIcon aria-hidden="true" />
+      {!iconOnly && "Compare"}
+    </Button>
+  )
   return (
     <Tabs value={draft.browse} onValueChange={(v) => draft.setBrowse(v as Browse)} className="flex min-h-0 flex-1 flex-col gap-3">
       {/* The steps and the filters, one head that stays at the top of the window while the cards scroll under it on a
@@ -423,11 +444,15 @@ function Browser({ draft, onAdd }: { draft: DeckDraft; onAdd?: (cardId: string) 
             </TabsList>
           </div>
         )}
-        <Filters draft={draft} />
+        <Filters draft={draft} compare={compare} />
       </div>
       {BROWSE.map((b) => (
         <TabsPanel key={b.value} value={b.value} className="flex min-h-0 flex-1 flex-col gap-3">
-          <Results draft={draft} browse={b.value} onAdd={onAdd} />
+          {b.value === "cards" && draft.browse === "cards" && comparing && legend ? (
+            <TournamentComparison key={legend} legend={legend} draft={draft} onAdd={onAdd} />
+          ) : (
+            <Results draft={draft} browse={b.value} onAdd={onAdd} />
+          )}
         </TabsPanel>
       ))}
     </Tabs>
@@ -990,7 +1015,33 @@ function useDeckPaneView() {
   }
 }
 
-function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: boolean; pane: ReturnType<typeof useDeckPaneView> }) {
+export function DeckLayout({ view, setView }: { view: "grid" | "list"; setView: (view: "grid" | "list") => void }) {
+  return (
+    <div role="group" aria-label={labels.deckView} className="flex gap-1">
+      {(["grid", "list"] as const).map((v) => (
+        <Button
+          key={v}
+          size="icon-sm"
+          variant={view === v ? "primary" : "default"}
+          aria-pressed={view === v}
+          aria-label={v === "grid" ? labels.deckAsGrid : labels.deckAsList}
+          title={v === "grid" ? labels.deckAsGrid : labels.deckAsList}
+          onClick={() => setView(v)}
+        >
+          {v === "grid" ? <LayoutGridIcon aria-hidden="true" /> : <ListIcon aria-hidden="true" />}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+function DeckPane({ draft, viewOnly, pane, embedded, sectionPicker }: {
+  draft: DeckDraft
+  viewOnly?: boolean
+  pane: ReturnType<typeof useDeckPaneView>
+  embedded?: boolean
+  sectionPicker?: { control: React.ReactNode; active: boolean }
+}) {
   const { problems } = draft.issues
   const { statuses, setStatuses, view, setView, onTable, query, setQuery, domains, setDomains, types, setTypes, byType, setByType, selecting, setSelecting, picked, setPicked } = pane
   // On the table the toolbar (and its key) steps aside, so the filters show.
@@ -999,7 +1050,8 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
   const domainChoices = draft.legend ? DOMAINS.filter((d) => draft.legend?.domains?.includes(d)) : DOMAINS
   const [editing, setEditing] = useState(false)
   // A phone's toolbar (below sm): icon keys, the search opening in their place.
-  const compact = !useMinWidth(640)
+  const compact = !useMinWidth(640) || embedded
+  const narrow = !useMinWidth(384)
   const [searching, setSearching] = useState(false)
   const searchOpen = searching || query !== ""
   const toggleSelecting = (on: boolean) => {
@@ -1039,8 +1091,10 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
           : view === "list"
             ? // A phone's lines are a decklist's, one a row down its whole width, with no gap between them.
               "grid sm:grid-cols-2 sm:gap-2"
-            : landscape && viewOnly
+            : landscape && viewOnly && !embedded
               ? "grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              : landscape && embedded
+                ? "grid grid-cols-3 gap-2"
               : // A phone fits four or five a row.
                 "grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))]"
       }
@@ -1114,7 +1168,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
   }
   // The viewer on a wide window shows the whole deck at once (FitDeck), as cards or lines. Grouping by type splits the main
   // deck and sideboard into units, spells and gear, side by side.
-  const fitted = useMinWidth(1024) && viewOnly
+  const fitted = useMinWidth(1024) && viewOnly && !embedded
   const subsOf = (groups: DraftLine[][]) =>
     byType
       ? TYPE_GROUPS.map(({ label, match }) => ({ label, groups: groups.filter((g) => match(g[0].card.type)) })).filter((s) => s.groups.length > 0)
@@ -1229,22 +1283,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
       onCheckedChange={viewOnly ? draft.saveTracking : draft.setTracking}
     />
   )
-  const modeKeys = (
-    <div role="group" aria-label={labels.deckView} className="flex gap-1">
-      {(["grid", "list"] as const).map((v) => (
-        <Button
-          key={v}
-          size="icon-sm"
-          variant={view === v ? "primary" : "default"}
-          aria-pressed={view === v}
-          aria-label={v === "grid" ? labels.deckAsGrid : labels.deckAsList}
-          onClick={() => setView(v)}
-        >
-          {v === "grid" ? <LayoutGridIcon aria-hidden="true" /> : <ListIcon aria-hidden="true" />}
-        </Button>
-      ))}
-    </div>
-  )
+  const modeKeys = <DeckLayout view={view} setView={setView} />
   const groupKey = (
     <Button
       size="icon-sm"
@@ -1325,7 +1364,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
       {!compact && (pane.issuesOpen ? <ChevronUpIcon aria-hidden="true" /> : <ChevronDownIcon aria-hidden="true" />)}
     </Button>
   )
-  const filtersOn = types.length + domains.length + (draft.tracking ? statuses.length : 0)
+  const filtersOn = types.length + domains.length + (draft.tracking ? statuses.length : 0) + (narrow && sectionPicker?.active ? 1 : 0)
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {compact ? (
@@ -1354,6 +1393,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
               <PopoverContent>
                 <PopoverTitle>{labels.deckFilters(0)}</PopoverTitle>
                 <div className="flex flex-col gap-4 pt-3">
+                  {narrow && sectionPicker?.control}
                   {typeKeys}
                   <div className="flex flex-wrap gap-1.5">{colourKeys}</div>
                   {trackSwitch}
@@ -1362,6 +1402,7 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
               </PopoverContent>
             </Popover>
             {!onTable && modeKeys}
+            {!narrow && sectionPicker?.control}
             {/* The deck's state and what to do with it keep the right end. */}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
               {problemsKey}
@@ -1429,7 +1470,9 @@ function DeckPane({ draft, viewOnly, pane }: { draft: DeckDraft; viewOnly?: bool
         <FitDeck lead={fitLead} sections={fitSections} list={list} lines={view === "list"} />
       ) : (
         <div className="relative -m-1 mt-2 flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto overscroll-contain p-1">
-          {SECTIONS.map(section)}
+          {/* The inspector already shows the legend and champion above the cards. */}
+          {(embedded ? [...SECTIONS.slice(2), ...SECTIONS.slice(0, 2)] : SECTIONS).map(section)}
+          {embedded && !draft.lines.some(line => matches([line])) && <EmptyNote>No cards match these filters.</EmptyNote>}
         </div>
       )}
       {!compact && problemsKey}
@@ -2298,10 +2341,11 @@ function flyToDeck(cardId: string) {
 }
 
 /** The builder, started from the saved deck (or empty for a new one). */
-function DeckBuilder({ deck }: { deck?: Deck }) {
-  const draft = useDeckDraft(deck)
+function DeckBuilder({ deck, initialLines }: { deck?: Deck; initialLines?: DraftLine[] }) {
+  const draft = useDeckDraft(deck, initialLines)
   const pane = useDeckPaneView()
   const router = useRouter()
+  const cancelTo = initialLines ? "/decks/tournaments" : "/decks"
   const [reviewing, setReviewing] = useState(false)
   const { side, root, show } = useBuilderSide()
   const changes = useDeckChanges(draft.lines)
@@ -2316,10 +2360,10 @@ function DeckBuilder({ deck }: { deck?: Deck }) {
           <div className="flex shrink-0 gap-2">
             <ImportDialog draft={draft} compact={!roomy} />
             {roomy ? (
-              <Button render={<Link href="/decks" />}>Cancel</Button>
+              <Button render={<Link href={cancelTo} />}>Cancel</Button>
             ) : (
               <Tip label="Cancel">
-                <Button size="icon" aria-label="Cancel" render={<Link href="/decks" />}>
+                <Button size="icon" aria-label="Cancel" render={<Link href={cancelTo} />}>
                   <XIcon aria-hidden="true" />
                 </Button>
               </Tip>
@@ -2408,13 +2452,29 @@ function SignedOut() {
   )
 }
 
+function TournamentBuilder({ listKey }: { listKey: string }) {
+  const { data, cards, holdings, loading, failed, retry } = useTournamentLibrary()
+  if (failed) return <Button onClick={retry}>{labels.retryTournamentLists}</Button>
+  if (loading || !data) return <EmptyState title="Loading tournament deck…" />
+  const entry = data.entries.find((row) => row.key === listKey)
+  const seed = entry && tournamentDraft(tournamentLines(entry, data), cards, holdings)
+  if (!seed || seed.unknown.length)
+    return (
+      <EmptyState title={seed ? "Some cards are missing from the catalogue." : "This list is no longer in the tournament snapshot."}>
+        {seed?.unknown.join(", ")}
+        <Button render={<Link href="/decks/tournaments" />}>{labels.tournaments}</Button>
+      </EmptyState>
+    )
+  return <DeckBuilder initialLines={seed.draft} />
+}
+
 /** /decks/new builds a new deck; /decks/<id> edits one of the member's own. */
-export function DeckBuilderPage({ id }: { id: string }) {
+export function DeckBuilderPage({ id, tournament }: { id: string; tournament?: string }) {
   const session = useSession()
   const { loading, decks } = useMyDecks()
   if (session.loading) return <EmptyState title="Loading…" />
   if (!session.signedIn) return <SignedOut />
-  if (id === "new") return <DeckBuilder />
+  if (id === "new") return tournament ? <TournamentBuilder key={tournament} listKey={tournament} /> : <DeckBuilder />
   if (loading) return <EmptyState title="Loading…" />
   const deck = decks.find((d) => d._id === id)
   if (!deck)
@@ -2486,8 +2546,6 @@ function DeckViewer({ deck: url }: { deck: ReturnType<typeof useOpenDeck> }) {
 
 function DeckView({ deck, title }: { deck: Deck; title: string }) {
   const draft = useDeckDraft(deck)
-  const pane = useDeckPaneView()
-  const [tab, setTab] = useState("cards")
   // On a phone the deck's actions are icons (named by tooltips) at the end of the tab row, leaving the title its own line.
   const roomy = useMinWidth(640)
   const edit = (
@@ -2502,6 +2560,53 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
       {deck.mine && (roomy ? edit : <Tip label="Edit deck">{edit}</Tip>)}
     </>
   )
+  return (
+    <DeckViewContent draft={draft} title={title} actions={actions} description={tab =>
+      !deck.mine ? (
+        <DialogDescription className="max-sm:sr-only">{labels.deckBy(deck.owner)}</DialogDescription>
+      ) : tab === "cards" && (
+        <DialogDescription className="max-sm:sr-only">
+          Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.
+        </DialogDescription>
+      )
+    } />
+  )
+}
+
+export function EmbeddedDeck({ draft }: { draft: DeckDraft }) {
+  const pane = useDeckPaneView()
+  const [section, setSection] = useState("")
+  const options = [
+    { value: "", label: "All sections" },
+    { value: "main", label: "Main deck" },
+    { value: "side", label: "Sideboard" },
+    { value: "battlefield", label: "Battlefields" },
+    { value: "rune", label: "Runes" },
+    { value: "identity", label: "Identities" },
+  ]
+  const lines = draft.lines.filter(({ zone }) => !section || zone === section ||
+    (section === "identity" && (zone === "legend" || zone === "champion")))
+  const picker = (
+    <div className="min-w-0 flex-1 sm:max-w-44">
+      <ChoiceSelect hideLabel label={labels.tournamentSection} value={section} options={options} onValueChange={setSection} />
+    </div>
+  )
+  return (
+    <div data-deck-viewer="" className="flex min-h-0 flex-1 flex-col">
+      <DeckPane draft={{ ...draft, lines }} viewOnly embedded sectionPicker={{ control: picker, active: !!section }} pane={pane} />
+    </div>
+  )
+}
+
+export function DeckViewContent({ draft, title, actions, description }: {
+  draft: DeckDraft
+  title: string
+  actions: React.ReactNode
+  description: (tab: string) => React.ReactNode
+}) {
+  const pane = useDeckPaneView()
+  const [tab, setTab] = useState("cards")
+  const roomy = useMinWidth(640)
   return (
     // data-deck-viewer: the viewer's larger counts and tags (globals.css).
     <div data-deck-viewer="" className="flex min-h-0 flex-1 flex-col gap-4">
@@ -2521,16 +2626,7 @@ function DeckView({ deck, title }: { deck: Deck; title: string }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3">
             <DeckTabList />
             <TableToggle pane={pane} />
-            {/* A phone has no room for it beside the cards; screen readers still get it. */}
-            {!deck.mine ? (
-              <DialogDescription className="max-sm:sr-only">{labels.deckBy(deck.owner)}</DialogDescription>
-            ) : (
-              tab === "cards" && (
-                <DialogDescription className="max-sm:sr-only">
-                  Change a card&apos;s status here, like marking it arrived. To add or take out cards, edit the deck.
-                </DialogDescription>
-              )
-            )}
+            {description(tab)}
             {/* gap-1.5 like the colour keys below, so the two pairs stack in columns. */}
             {!roomy && <div className="ml-auto flex shrink-0 gap-1.5">{actions}</div>}
           </div>
@@ -2774,7 +2870,7 @@ function DeckMenu({ deck, title, lines, edit, own }: { deck: Deck; title: string
     a dialog or menu. Without `own` it's someone's public deck in the community list: its owner instead of where its
     cards are, and only viewing and exporting. Without `roomy` (a phone) it's one compact row: the colours sit beside
     the name and the tags join the details under it, instead of having columns of their own. */
-function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void; own?: OwnDeckActions; roomy: boolean }) {
+function DeckRow({ deck, selected, onOpen, own, roomy }: { deck: Deck; selected: boolean; onOpen: () => void; own?: OwnDeckActions; roomy: boolean }) {
   const lines = deckLines(deck)
   const title = deckTitle(deck.name, lines)
   const legend = lines.find((l) => l.zone === "legend")?.card
@@ -2801,6 +2897,7 @@ function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void;
     )
   return (
     <TableRow
+      selected={selected}
       data-clickable=""
       onClick={(event) => pressedRow(event) && onOpen()}
     >
@@ -2873,6 +2970,9 @@ function DeckRow({ deck, onOpen, own, roomy }: { deck: Deck; onOpen: () => void;
 /** A list of decks, each opening in the viewer. `own`: the member's own, with where their cards are and editing. */
 function DeckList({ label, decks, onOpen, own }: { label: string; decks: Deck[]; onOpen: (deck: Deck) => void; own?: OwnDeckActions }) {
   const roomy = useMinWidth(640)
+  const openId = useSearchParams().get("deck")
+  const [lastOpened, setLastOpened] = useState(openId)
+  if (openId && openId !== lastOpened) setLastOpened(openId)
   return (
     // data-compact: on a phone each deck is one row (globals.css).
     <Table aria-label={label} data-compact="">
@@ -2886,7 +2986,7 @@ function DeckList({ label, decks, onOpen, own }: { label: string; decks: Deck[];
       </TableHeader>
       <TableBody>
         {decks.map((deck) => (
-          <DeckRow key={deck._id} deck={deck} onOpen={() => onOpen(deck)} own={own} roomy={roomy} />
+          <DeckRow key={deck._id} deck={deck} selected={lastOpened === deck._id} onOpen={() => { setLastOpened(deck._id); onOpen(deck) }} own={own} roomy={roomy} />
         ))}
       </TableBody>
     </Table>

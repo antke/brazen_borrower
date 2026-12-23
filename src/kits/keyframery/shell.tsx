@@ -1,7 +1,7 @@
 "use client"
 
 import { SignInButton, SignOutButton, useClerk } from "@clerk/nextjs"
-import { CircleUserIcon, DownloadIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, PlusIcon, ShareIcon, SquarePlusIcon, Sun } from "lucide-react"
+import { TrophyIcon, LibraryIcon, CircleUserIcon, DownloadIcon, LogInIcon, LogOutIcon, Moon, PencilIcon, PlusIcon, ShareIcon, SquarePlusIcon, Sun } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -22,8 +22,9 @@ import { ToastRegion, toast } from "@/kits/keyframery/ui/toast"
 
 const links = [
   { href: "/", label: "Loans" },
-  { href: "/shared", label: "Shared collection", short: "Shared" },
+  { href: "/shared", label: "Shared collection", compact: LibraryIcon },
   { href: "/decks", label: "Decks" },
+  { href: "/decks/tournaments", label: labels.tournaments, compact: TrophyIcon, member: true },
   { href: "/me", label: "Me" },
 ]
 
@@ -75,7 +76,9 @@ function Account() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  // The deck builder lays two grids of cards side by side, so its pages take the whole window: the one exception to the centred column.
+  const { signedIn } = useSession()
+  const visible = links.filter(link => !link.member || signedIn)
+  const current = visible.findLast(link => pathname === link.href || pathname.startsWith(link.href + "/"))
   const width = pathname.startsWith("/decks/") ? "max-w-none" : "max-w-5xl"
   // What the member just did (core/notices), said back as a toast.
   useEffect(() => onNotice(({ title, description }) => void toast.success(title, { description })), [])
@@ -84,38 +87,31 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex h-dvh flex-col">
       <ToastRegion />
       <header className="shrink-0 border-b">
-        {/* One row, so the page keeps the height. A phone has the mark without the name, the nav as a segmented control
-            (segments in one track, each as wide as its word, so they fit on one row) and the account in a menu. Touch screens
-            of any width get that menu too: it's where installing the app is. */}
-        <div className={`mx-auto grid w-full ${width} grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-4 sm:py-2.5`}>
-          <span className="flex items-center gap-2.5">
+        <div className={`mx-auto grid w-full ${width} grid-cols-[minmax(0,1fr)_auto] min-[430px]:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 sm:grid-cols-[1fr_auto_1fr] sm:gap-x-4 sm:py-2.5`}>
+          <span className="hidden items-center gap-2.5 min-[430px]:flex">
             <Image src={mark} alt="" width={40} height={40} priority className="-my-1.5 size-8 sm:size-10" />
-            <span className="font-display text-lg leading-none max-sm:sr-only">Brazen Borrower</span>
+            <span className="font-display text-lg leading-none max-xl:sr-only">Brazen Borrower</span>
           </span>
-          <nav aria-label="Main" className="grid grid-flow-col overflow-x-auto rounded-xl border p-0.5 sm:flex sm:gap-1 sm:overflow-visible sm:rounded-none sm:border-0 sm:p-0">
-            {links.map((link) => (
-              <Link
+          <nav aria-label="Main" data-main-nav="" className="flex items-center justify-between gap-1 overflow-x-auto sm:overflow-visible">
+            {visible.map(link => (
+              <Button
                 key={link.href}
-                href={link.href}
-                aria-current={pathname === link.href || pathname.startsWith(link.href + "/") ? "page" : undefined}
-                className="rounded-lg px-1 py-1.5 text-center sm:px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors ease-house hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+                render={<Link href={link.href} />}
+                variant={current === link ? "primary" : "ghost"}
+                aria-current={current === link ? "page" : undefined}
+                aria-label={link.label}
+                title={link.label}
               >
-                {link.short ? (
-                  <>
-                    <span className="sm:hidden">{link.short}</span>
-                    <span className="hidden sm:inline">{link.label}</span>
-                  </>
-                ) : (
-                  link.label
-                )}
-              </Link>
+                {link.compact && <span className="sm:hidden"><link.compact aria-hidden="true" /></span>}
+                <span className={link.compact ? "max-sm:sr-only" : undefined}>{link.label}</span>
+              </Button>
             ))}
           </nav>
           <div className="justify-self-end">
-            <div className="sm:pointer-fine:hidden">
+            <div className="lg:pointer-fine:hidden">
               <AccountMenu />
             </div>
-            <div className="hidden sm:pointer-fine:block">
+            <div className="hidden lg:pointer-fine:block">
               <Account />
             </div>
           </div>

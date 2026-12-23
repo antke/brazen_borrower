@@ -5,15 +5,17 @@ import { DeckBuilderPage } from "@/kits/keyframery/decks"
 // and the page renders per request: the shell reads the URL, which a prerendered shell can't know.
 export const instant = false
 
-async function Builder({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  return <DeckBuilderPage id={id} />
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ tournament?: string | string[] }> }
+
+async function Builder({ params, searchParams }: Props) {
+  const [{ id }, { tournament }] = await Promise.all([params, searchParams])
+  return <DeckBuilderPage id={id} tournament={typeof tournament === "string" ? tournament : undefined} />
 }
 
-export default function Page({ params }: { params: Promise<{ id: string }> }) {
+export default function Page(props: Props) {
   return (
     <Suspense>
-      <Builder params={params} />
+      <Builder {...props} />
     </Suspense>
   )
 }

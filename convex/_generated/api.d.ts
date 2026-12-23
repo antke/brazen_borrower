@@ -20,6 +20,10 @@ import type * as lib_decks from "../lib/decks.js";
 import type * as lib_parties from "../lib/parties.js";
 import type * as loans from "../loans.js";
 import type * as pool from "../pool.js";
+import type * as tournaments_feed from "../tournaments/feed.js";
+import type * as tournaments_imports from "../tournaments/imports.js";
+import type * as tournaments_lib from "../tournaments/lib.js";
+import type * as tournaments_store from "../tournaments/store.js";
 import type * as users from "../users.js";
 
 import type {
@@ -41,6 +45,10 @@ declare const fullApi: ApiFromModules<{
   "lib/parties": typeof lib_parties;
   loans: typeof loans;
   pool: typeof pool;
+  "tournaments/feed": typeof tournaments_feed;
+  "tournaments/imports": typeof tournaments_imports;
+  "tournaments/lib": typeof tournaments_lib;
+  "tournaments/store": typeof tournaments_store;
   users: typeof users;
 }>;
 

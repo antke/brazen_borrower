@@ -1,0 +1,773 @@
+{
+  "provenance": "Sanitized TopDeck response observed 27 October 2026. Player identities replaced; card sections and counts unchanged.",
+  "rows": [
+    {
+      "id": "sanitized-player-1",
+      "name": "Sanitized player 1",
+      "decklist": "~~Legend~~\\n1 Riven, The Exile\\n\\n~~Champion~~\\n1 Riven, Broken Blade\\n\\n~~Runes~~\\n5 Calm Rune\\n7 Chaos Rune\\n\\n~~Battlefields~~\\n1 Emperor\\'s Dais\\n1 Hunters\\' Circle\\n1 Star Spring\\n\\n~~Mainboard~~\\n2 Baron Nashor\\n2 Battle Preparations\\n2 Bedeviling Stranger\\n3 Blade of the Exile\\n3 Defy\\n3 Discipline\\n1 En Garde\\n3 Illaoi, Prophet of the Great Kraken\\n1 Ki Burst\\n1 Not So Fast\\n3 Reckless Innovator\\n2 Star-Crossed\\n3 Stellacorn Herder\\n2 Switcheroo\\n2 Tideturner\\n2 Traveling Merchant\\n3 Treasure Hunter\\n1 Up from the Deep\\n\\n~~Sideboard~~\\n1 An Offer You Can\\'t Refuse\\n1 Beast Below\\n1 Decree of Focus\\n2 Disarming Rake\\n1 Gust\\n1 Hush\\n1 Twilight Shroud\\n2 Vex, Apathetic\\n",
+      "deckObj": {
+        "Legend": {
+          "Riven, The Exile": {
+            "id": "RAD-149",
+            "count": 1
+          }
+        },
+        "Champion": {
+          "Riven, Broken Blade": {
+            "id": "RAD-043",
+            "count": 1
+          }
+        },
+        "Runes": {
+          "Calm Rune": {
+            "id": "OGN-042",
+            "count": 5
+          },
+          "Chaos Rune": {
+            "id": "OGN-166",
+            "count": 7
+          }
+        },
+        "Battlefields": {
+          "Emperor's Dais": {
+            "id": "SFD-207",
+            "count": 1
+          },
+          "Hunters' Circle": {
+            "id": "RAD-163",
+            "count": 1
+          },
+          "Star Spring": {
+            "id": "UNL-215",
+            "count": 1
+          }
+        },
+        "Mainboard": {
+          "Baron Nashor": {
+            "id": "UNL-147",
+            "count": 2
+          },
+          "Battle Preparations": {
+            "id": "RAD-032",
+            "count": 2
+          },
+          "Bedeviling Stranger": {
+            "id": "RAD-107",
+            "count": 2
+          },
+          "Blade of the Exile": {
+            "id": "RAD-150",
+            "count": 3
+          },
+          "Defy": {
+            "id": "OGN-045",
+            "count": 3
+          },
+          "Discipline": {
+            "id": "OGN-058",
+            "count": 3
+          },
+          "En Garde": {
+            "id": "OGN-046",
+            "count": 1
+          },
+          "Illaoi, Prophet of the Great Kraken": {
+            "id": "VEN-109",
+            "count": 3
+          },
+          "Ki Burst": {
+            "id": "RAD-028",
+            "count": 1
+          },
+          "Not So Fast": {
+            "id": "SFD-045",
+            "count": 1
+          },
+          "Reckless Innovator": {
+            "id": "RAD-105",
+            "count": 3
+          },
+          "Star-Crossed": {
+            "id": "UNL-128",
+            "count": 2
+          },
+          "Stellacorn Herder": {
+            "id": "SFD-048",
+            "count": 3
+          },
+          "Switcheroo": {
+            "id": "SFD-145",
+            "count": 2
+          },
+          "Tideturner": {
+            "id": "OGN-199",
+            "count": 2
+          },
+          "Traveling Merchant": {
+            "id": "OGN-185",
+            "count": 2
+          },
+          "Treasure Hunter": {
+            "id": "SFD-130",
+            "count": 3
+          },
+          "Up from the Deep": {
+            "id": "VEN-100",
+            "count": 1
+          }
+        },
+        "Sideboard": {
+          "An Offer You Can't Refuse": {
+            "id": "RAD-101",
+            "count": 1
+          },
+          "Beast Below": {
+            "id": "SFD-132",
+            "count": 1
+          },
+          "Decree of Focus": {
+            "id": "VEN-040",
+            "count": 1
+          },
+          "Disarming Rake": {
+            "id": "SFD-032",
+            "count": 2
+          },
+          "Gust": {
+            "id": "OGN-169",
+            "count": 1
+          },
+          "Hush": {
+            "id": "RAD-041",
+            "count": 1
+          },
+          "Twilight Shroud": {
+            "id": "VEN-031",
+            "count": 1
+          },
+          "Vex, Apathetic": {
+            "id": "UNL-150",
+            "count": 2
+          }
+        },
+        "metadata": {
+          "game": "Riftbound",
+          "format": "Constructed"
+        }
+      },
+      "wins": 4,
+      "losses": 0,
+      "draws": 0,
+      "byes": 0,
+      "leader": "Riven, The Exile"
+    },
+    {
+      "id": "sanitized-player-2",
+      "name": "Sanitized player 2",
+      "decklist": "~~Legend~~\\n1 Kai\\'Sa, Daughter of the Void\\n\\n~~Champion~~\\n1 Kai\\'Sa, Survivor\\n\\n~~Runes~~\\n7 Fury Rune\\n5 Mind Rune\\n\\n~~Battlefields~~\\n1 Frozen Fortress\\n1 Rockfall Path\\n1 Void Gate\\n\\n~~Mainboard~~\\n2 Bellows Breath\\n3 Bilgewater Tracker\\n3 Brynhir Thundersong\\n3 Falling Star\\n3 Hextech Ray\\n2 Lecturing Yordle\\n2 Noxus Hopeful\\n3 Plundering Poro\\n2 Smoke Screen\\n3 Stupefy\\n3 Temporal Breach\\n2 The Empyrean\\n3 Thousand-Tailed Watcher\\n2 Time Warp\\n3 Watchful Sentry\\n\\n~~Sideboard~~\\n2 Brittle Steel\\n2 Decree of Insight\\n2 Decree of Rage\\n2 Ferrous Forerunner\\n2 Pickpocket\\n",
+      "deckObj": {
+        "Legend": {
+          "Kai'Sa, Daughter of the Void": {
+            "id": "OGN-247",
+            "count": 1
+          }
+        },
+        "Champion": {
+          "Kai'Sa, Survivor": {
+            "id": "OGN-039",
+            "count": 1
+          }
+        },
+        "Runes": {
+          "Fury Rune": {
+            "id": "OGN-007",
+            "count": 7
+          },
+          "Mind Rune": {
+            "id": "OGN-089",
+            "count": 5
+          }
+        },
+        "Battlefields": {
+          "Frozen Fortress": {
+            "id": "UNL-212",
+            "count": 1
+          },
+          "Rockfall Path": {
+            "id": "SFD-216",
+            "count": 1
+          },
+          "Void Gate": {
+            "id": "OGN-296",
+            "count": 1
+          }
+        },
+        "Mainboard": {
+          "Bellows Breath": {
+            "id": "SFD-080",
+            "count": 2
+          },
+          "Bilgewater Tracker": {
+            "id": "RAD-003",
+            "count": 3
+          },
+          "Brynhir Thundersong": {
+            "id": "OGN-026",
+            "count": 3
+          },
+          "Falling Star": {
+            "id": "OGN-029",
+            "count": 3
+          },
+          "Hextech Ray": {
+            "id": "OGN-009",
+            "count": 3
+          },
+          "Lecturing Yordle": {
+            "id": "OGN-087",
+            "count": 2
+          },
+          "Noxus Hopeful": {
+            "id": "OGN-012",
+            "count": 2
+          },
+          "Plundering Poro": {
+            "id": "SFD-069",
+            "count": 3
+          },
+          "Smoke Screen": {
+            "id": "OGN-093",
+            "count": 2
+          },
+          "Stupefy": {
+            "id": "OGN-095",
+            "count": 3
+          },
+          "Temporal Breach": {
+            "id": "VEN-066",
+            "count": 3
+          },
+          "The Empyrean": {
+            "id": "RAD-060",
+            "count": 2
+          },
+          "Thousand-Tailed Watcher": {
+            "id": "OGN-116",
+            "count": 3
+          },
+          "Time Warp": {
+            "id": "OGN-122",
+            "count": 2
+          },
+          "Watchful Sentry": {
+            "id": "OGN-096",
+            "count": 3
+          }
+        },
+        "Sideboard": {
+          "Brittle Steel": {
+            "id": "VEN-003",
+            "count": 2
+          },
+          "Decree of Insight": {
+            "id": "VEN-061",
+            "count": 2
+          },
+          "Decree of Rage": {
+            "id": "VEN-015",
+            "count": 2
+          },
+          "Ferrous Forerunner": {
+            "id": "SFD-021",
+            "count": 2
+          },
+          "Pickpocket": {
+            "id": "SFD-074",
+            "count": 2
+          }
+        },
+        "metadata": {
+          "game": "Riftbound",
+          "format": "Constructed"
+        }
+      },
+      "wins": 4,
+      "losses": 0,
+      "draws": 0,
+      "byes": 0,
+      "leader": "Kai'Sa, Daughter of the Void"
+    },
+    {
+      "id": "sanitized-player-3",
+      "name": "Sanitized player 3",
+      "decklist": "~~Legend~~\\n1 Kennen, Heart of the Tempest\\n\\n~~Champion~~\\n1 Kennen, Storm of Shuriken\\n\\n~~Runes~~\\n9 Chaos Rune\\n3 Order Rune\\n\\n~~Battlefields~~\\n1 Minefield\\n1 Ruined Monastery\\n1 Zaun Warrens\\n\\n~~Mainboard~~\\n1 An Offer You Can\\'t Refuse\\n1 Baron Nashor\\n1 Fizz, Trickster\\n1 Flash\\n2 Gust\\n1 Hard Bargain\\n2 Last Rites\\n3 Lightning Rush\\n3 Nocturne, Horrifying\\n1 Rebuke\\n2 Reckless Innovator\\n3 Rhasa the Sunderer\\n2 Ride the Wind\\n3 Seal of Discord\\n1 Shadow Order Disciple\\n1 Star-Crossed\\n2 Switcheroo\\n1 Tail-Cloaked Matriarch\\n1 The Harrowing\\n1 Tideturner\\n3 Traveling Merchant\\n3 Trifarian Captain\\n\\n~~Sideboard~~\\n1 Abandon\\n1 An Offer You Can\\'t Refuse\\n2 Decree of Unity\\n1 Downwell\\n1 Ravenbloom Prefect\\n1 Rebuke\\n1 Star-Crossed\\n2 Vex, Apathetic\\n",
+      "deckObj": {
+        "Legend": {
+          "Kennen, Heart of the Tempest": {
+            "id": "VEN-155",
+            "count": 1
+          }
+        },
+        "Champion": {
+          "Kennen, Storm of Shuriken": {
+            "id": "VEN-113",
+            "count": 1
+          }
+        },
+        "Runes": {
+          "Chaos Rune": {
+            "id": "OGN-166",
+            "count": 9
+          },
+          "Order Rune": {
+            "id": "OGN-214",
+            "count": 3
+          }
+        },
+        "Battlefields": {
+          "Minefield": {
+            "id": "SFD-212",
+            "count": 1
+          },
+          "Ruined Monastery": {
+            "id": "RAD-166",
+            "count": 1
+          },
+          "Zaun Warrens": {
+            "id": "OGN-298",
+            "count": 1
+          }
+        },
+        "Mainboard": {
+          "An Offer You Can't Refuse": {
+            "id": "RAD-101",
+            "count": 1
+          },
+          "Baron Nashor": {
+            "id": "UNL-147",
+            "count": 1
+          },
+          "Fizz, Trickster": {
+            "id": "SFD-140",
+            "count": 1
+          },
+          "Flash": {
+            "id": "OGS-011",
+            "count": 1
+          },
+          "Gust": {
+            "id": "OGN-169",
+            "count": 2
+          },
+          "Hard Bargain": {
+            "id": "SFD-136",
+            "count": 1
+          },
+          "Last Rites": {
+            "id": "SFD-150",
+            "count": 2
+          },
+          "Lightning Rush": {
+            "id": "VEN-156",
+            "count": 3
+          },
+          "Nocturne, Horrifying": {
+            "id": "OGN-194",
+            "count": 3
+          },
+          "Rebuke": {
+            "id": "OGN-172",
+            "count": 1
+          },
+          "Reckless Innovator": {
+            "id": "RAD-105",
+            "count": 2
+          },
+          "Rhasa the Sunderer": {
+            "id": "OGN-195",
+            "count": 3
+          },
+          "Ride the Wind": {
+            "id": "OGN-173",
+            "count": 2
+          },
+          "Seal of Discord": {
+            "id": "OGN-204",
+            "count": 3
+          },
+          "Shadow Order Disciple": {
+            "id": "VEN-095",
+            "count": 1
+          },
+          "Star-Crossed": {
+            "id": "UNL-128",
+            "count": 1
+          },
+          "Switcheroo": {
+            "id": "SFD-145",
+            "count": 2
+          },
+          "Tail-Cloaked Matriarch": {
+            "id": "VEN-104",
+            "count": 1
+          },
+          "The Harrowing": {
+            "id": "OGN-198",
+            "count": 1
+          },
+          "Tideturner": {
+            "id": "OGN-199",
+            "count": 1
+          },
+          "Traveling Merchant": {
+            "id": "OGN-185",
+            "count": 3
+          },
+          "Trifarian Captain": {
+            "id": "RAD-129",
+            "count": 3
+          }
+        },
+        "Sideboard": {
+          "Abandon": {
+            "id": "UNL-131",
+            "count": 1
+          },
+          "An Offer You Can't Refuse": {
+            "id": "RAD-101",
+            "count": 1
+          },
+          "Decree of Unity": {
+            "id": "VEN-131",
+            "count": 2
+          },
+          "Downwell": {
+            "id": "SFD-147",
+            "count": 1
+          },
+          "Ravenbloom Prefect": {
+            "id": "VEN-102",
+            "count": 1
+          },
+          "Rebuke": {
+            "id": "OGN-172",
+            "count": 1
+          },
+          "Star-Crossed": {
+            "id": "UNL-128",
+            "count": 1
+          },
+          "Vex, Apathetic": {
+            "id": "UNL-150",
+            "count": 2
+          }
+        },
+        "metadata": {
+          "game": "Riftbound",
+          "format": "Constructed"
+        }
+      },
+      "wins": 4,
+      "losses": 0,
+      "draws": 0,
+      "byes": 0,
+      "leader": "Kennen, Heart of the Tempest"
+    },
+    {
+      "id": "sanitized-player-4",
+      "name": "Sanitized player 4",
+      "decklist": "~~Legend~~\\n1 Kai\\'Sa, Daughter of the Void\\n\\n~~Champion~~\\n1 Kai\\'Sa, Survivor\\n\\n~~Runes~~\\n7 Fury Rune\\n5 Mind Rune\\n\\n~~Battlefields~~\\n1 Frozen Fortress\\n1 Rockfall Path\\n1 Void Gate\\n\\n~~Mainboard~~\\n2 Bellows Breath\\n3 Bilgewater Tracker\\n3 Brynhir Thundersong\\n3 Falling Star\\n1 Ferrous Forerunner\\n2 Hextech Ray\\n2 Lecturing Yordle\\n3 Noxus Hopeful\\n3 Plundering Poro\\n2 Smoke Screen\\n3 Stupefy\\n3 Temporal Breach\\n1 The Empyrean\\n3 Thousand-Tailed Watcher\\n2 Time Warp\\n3 Watchful Sentry\\n\\n~~Sideboard~~\\n2 Brittle Steel\\n2 Decree of Insight\\n2 Decree of Rage\\n1 Ferrous Forerunner\\n1 Hextech Ray\\n1 Icathian Rain\\n1 Singularity\\n",
+      "deckObj": {
+        "Legend": {
+          "Kai'Sa, Daughter of the Void": {
+            "id": "OGN-247",
+            "count": 1
+          }
+        },
+        "Champion": {
+          "Kai'Sa, Survivor": {
+            "id": "OGN-039",
+            "count": 1
+          }
+        },
+        "Runes": {
+          "Fury Rune": {
+            "id": "OGN-007",
+            "count": 7
+          },
+          "Mind Rune": {
+            "id": "OGN-089",
+            "count": 5
+          }
+        },
+        "Battlefields": {
+          "Frozen Fortress": {
+            "id": "UNL-212",
+            "count": 1
+          },
+          "Rockfall Path": {
+            "id": "SFD-216",
+            "count": 1
+          },
+          "Void Gate": {
+            "id": "OGN-296",
+            "count": 1
+          }
+        },
+        "Mainboard": {
+          "Bellows Breath": {
+            "id": "SFD-080",
+            "count": 2
+          },
+          "Bilgewater Tracker": {
+            "id": "RAD-003",
+            "count": 3
+          },
+          "Brynhir Thundersong": {
+            "id": "OGN-026",
+            "count": 3
+          },
+          "Falling Star": {
+            "id": "OGN-029",
+            "count": 3
+          },
+          "Ferrous Forerunner": {
+            "id": "SFD-021",
+            "count": 1
+          },
+          "Hextech Ray": {
+            "id": "OGN-009",
+            "count": 2
+          },
+          "Lecturing Yordle": {
+            "id": "OGN-087",
+            "count": 2
+          },
+          "Noxus Hopeful": {
+            "id": "OGN-012",
+            "count": 3
+          },
+          "Plundering Poro": {
+            "id": "SFD-069",
+            "count": 3
+          },
+          "Smoke Screen": {
+            "id": "OGN-093",
+            "count": 2
+          },
+          "Stupefy": {
+            "id": "OGN-095",
+            "count": 3
+          },
+          "Temporal Breach": {
+            "id": "VEN-066",
+            "count": 3
+          },
+          "The Empyrean": {
+            "id": "RAD-060",
+            "count": 1
+          },
+          "Thousand-Tailed Watcher": {
+            "id": "OGN-116",
+            "count": 3
+          },
+          "Time Warp": {
+            "id": "OGN-122",
+            "count": 2
+          },
+          "Watchful Sentry": {
+            "id": "OGN-096",
+            "count": 3
+          }
+        },
+        "Sideboard": {
+          "Brittle Steel": {
+            "id": "VEN-003",
+            "count": 2
+          },
+          "Decree of Insight": {
+            "id": "VEN-061",
+            "count": 2
+          },
+          "Decree of Rage": {
+            "id": "VEN-015",
+            "count": 2
+          },
+          "Ferrous Forerunner": {
+            "id": "SFD-021",
+            "count": 1
+          },
+          "Hextech Ray": {
+            "id": "OGN-009",
+            "count": 1
+          },
+          "Icathian Rain": {
+            "id": "OGN-248",
+            "count": 1
+          },
+          "Singularity": {
+            "id": "OGN-105",
+            "count": 1
+          }
+        },
+        "metadata": {
+          "game": "Riftbound",
+          "format": "Constructed"
+        }
+      },
+      "wins": 3,
+      "losses": 1,
+      "draws": 0,
+      "byes": 0,
+      "leader": "Kai'Sa, Daughter of the Void"
+    },
+    {
+      "id": "sanitized-player-5",
+      "name": "Sanitized player 5",
+      "decklist": "~~Legend~~\\n1 Kai\\'Sa, Daughter of the Void\\n\\n~~Champion~~\\n1 Kai\\'Sa, Survivor\\n\\n~~Runes~~\\n7 Fury Rune\\n5 Mind Rune\\n\\n~~Battlefields~~\\n1 Frozen Fortress\\n1 Rockfall Path\\n1 Void Gate\\n\\n~~Mainboard~~\\n2 Bellows Breath\\n2 Bilgewater Tracker\\n3 Brynhir Thundersong\\n3 Falling Star\\n3 Hextech Ray\\n1 Lecturing Yordle\\n3 Noxus Hopeful\\n1 Perfect Execution\\n3 Plundering Poro\\n2 Smoke Screen\\n3 Stupefy\\n3 Temporal Breach\\n2 The Empyrean\\n3 Thousand-Tailed Watcher\\n2 Time Warp\\n3 Watchful Sentry\\n\\n~~Sideboard~~\\n1 Brittle Steel\\n1 Decree of Insight\\n3 Decree of Rage\\n1 Ferrous Forerunner\\n1 Icathian Rain\\n2 Pickpocket\\n1 Thermo Beam\\n",
+      "deckObj": {
+        "Legend": {
+          "Kai'Sa, Daughter of the Void": {
+            "id": "OGN-247",
+            "count": 1
+          }
+        },
+        "Champion": {
+          "Kai'Sa, Survivor": {
+            "id": "OGN-039",
+            "count": 1
+          }
+        },
+        "Runes": {
+          "Fury Rune": {
+            "id": "OGN-007",
+            "count": 7
+          },
+          "Mind Rune": {
+            "id": "OGN-089",
+            "count": 5
+          }
+        },
+        "Battlefields": {
+          "Frozen Fortress": {
+            "id": "UNL-212",
+            "count": 1
+          },
+          "Rockfall Path": {
+            "id": "SFD-216",
+            "count": 1
+          },
+          "Void Gate": {
+            "id": "OGN-296",
+            "count": 1
+          }
+        },
+        "Mainboard": {
+          "Bellows Breath": {
+            "id": "SFD-080",
+            "count": 2
+          },
+          "Bilgewater Tracker": {
+            "id": "RAD-003",
+            "count": 2
+          },
+          "Brynhir Thundersong": {
+            "id": "OGN-026",
+            "count": 3
+          },
+          "Falling Star": {
+            "id": "OGN-029",
+            "count": 3
+          },
+          "Hextech Ray": {
+            "id": "OGN-009",
+            "count": 3
+          },
+          "Lecturing Yordle": {
+            "id": "OGN-087",
+            "count": 1
+          },
+          "Noxus Hopeful": {
+            "id": "OGN-012",
+            "count": 3
+          },
+          "Perfect Execution": {
+            "id": "VEN-012",
+            "count": 1
+          },
+          "Plundering Poro": {
+            "id": "SFD-069",
+            "count": 3
+          },
+          "Smoke Screen": {
+            "id": "OGN-093",
+            "count": 2
+          },
+          "Stupefy": {
+            "id": "OGN-095",
+            "count": 3
+          },
+          "Temporal Breach": {
+            "id": "VEN-066",
+            "count": 3
+          },
+          "The Empyrean": {
+            "id": "RAD-060",
+            "count": 2
+          },
+          "Thousand-Tailed Watcher": {
+            "id": "OGN-116",
+            "count": 3
+          },
+          "Time Warp": {
+            "id": "OGN-122",
+            "count": 2
+          },
+          "Watchful Sentry": {
+            "id": "OGN-096",
+            "count": 3
+          }
+        },
+        "Sideboard": {
+          "Brittle Steel": {
+            "id": "VEN-003",
+            "count": 1
+          },
+          "Decree of Insight": {
+            "id": "VEN-061",
+            "count": 1
+          },
+          "Decree of Rage": {
+            "id": "VEN-015",
+            "count": 3
+          },
+          "Ferrous Forerunner": {
+            "id": "SFD-021",
+            "count": 1
+          },
+          "Icathian Rain": {
+            "id": "OGN-248",
+            "count": 1
+          },
+          "Pickpocket": {
+            "id": "SFD-074",
+            "count": 2
+          },
+          "Thermo Beam": {
+            "id": "OGN-022",
+            "count": 1
+          }
+        },
+        "metadata": {
+          "game": "Riftbound",
+          "format": "Constructed"
+        }
+      },
+      "wins": 3,
+      "losses": 1,
+      "draws": 0,
+      "byes": 0,
+      "leader": "Kai'Sa, Daughter of the Void"
+    }
+  ]
+}

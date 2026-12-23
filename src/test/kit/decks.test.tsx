@@ -629,6 +629,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("dialog", { name: "Exile" })).toBeTruthy()
     await user.click(screen.getByRole("button", { name: "Close" }))
     expect(nav.params().get("deck")).toBeNull()
+    expect(screen.getByRole("button", { name: labels.viewDeck("Exile") }).closest("tr")?.hasAttribute("data-selected")).toBe(true)
     // A link to a deck that's private (or gone) says so.
     act(() => nav.reset("?deck=d9"))
     expect(screen.getByRole("dialog", { name: labels.deckNotShown })).toBeTruthy()

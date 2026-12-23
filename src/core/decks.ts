@@ -330,15 +330,27 @@ function printingsByName(cards: Card[], owned: Map<string, number>) {
   return new Map([...byName].sort(([a], [b]) => a.localeCompare(b)))
 }
 
-/** A deck being built or edited: what to browse, the cards so far, and saving, importing and exporting it. */
-export function useDeckDraft(deck?: Deck) {
+export function useDeckCollection() {
   const catalogue = useQuery(api.catalog.list)
-  const legends = useLegends()
   const collection = useQuery(api.pool.mine)
+  const owned = useMemo(() => new Map(collection?.map((r) => [r.cardId as string, r.available]) ?? []), [collection])
+  // Cards borrowed from someone are in hand too: they come after the member's own free copies.
+  const myLoans = useMyLoans()
+  const borrowedCards = useMemo(() => myLoans.borrowed.flatMap((loan) => loan.items), [myLoans.borrowed])
+  const holdings = useMemo(() => holdingsByName(collection ?? [], borrowedCards), [collection, borrowedCards])
+  const printings = useMemo(() => printingsByName(catalogue ?? [], owned), [catalogue, owned])
+  return { catalogue, owned, holdings, printings, loading: catalogue === undefined || collection === undefined || myLoans.loading }
+}
+
+/** A deck being built or edited: what to browse, the cards so far, and saving, importing and exporting it. */
+export function useDeckDraft(deck?: Deck, initialLines: DraftLine[] = [], preview = false) {
+  const { catalogue, owned, holdings, printings, loading } = useDeckCollection()
+  const legends = useLegends()
   const saveDeck = useMutation(api.decks.save)
   const saveTracking = useMutation(api.decks.setTracking)
   const [name, setName] = useState(deck?.name ?? "")
-  const [lines, setLines] = useState<DraftLine[]>(() => (deck ? deckLines(deck) : []))
+  const [edited, setLines] = useState<DraftLine[]>(() => (deck ? deckLines(deck) : initialLines))
+  const lines = preview ? initialLines : edited
   // Starts at the first pick the deck still needs: one with its legend and champion goes straight to its cards.
   const [browse, setBrowse] = useState<Browse>(() => (["legend", "champion"] as const).find((zone) => !lines.some((l) => l.zone === zone)) ?? "cards")
   const [filters, setFilters] = useState<DeckFilters>(NO_FILTERS)
@@ -347,13 +359,7 @@ export function useDeckDraft(deck?: Deck) {
   // unless that's confirmed. A deck saved before the switch existed tracks.
   const [tracking, setTracking] = useState<boolean | undefined>(deck ? (deck.tracking ?? true) : undefined)
 
-  const owned = useMemo(() => new Map(collection?.map((r) => [r.cardId as string, r.available]) ?? []), [collection])
-  // Cards borrowed from someone are in hand too: they come after the member's own free copies.
-  const myLoans = useMyLoans()
-  const borrowedCards = useMemo(() => myLoans.borrowed.flatMap((loan) => loan.items), [myLoans.borrowed])
-  const holdings = useMemo(() => holdingsByName(collection ?? [], borrowedCards), [collection, borrowedCards])
   const holding = (card: Card) => holdings.get(baseName(card.name)) ?? NO_HOLDING
-  const printings = useMemo(() => printingsByName(catalogue ?? [], owned), [catalogue, owned])
   const cards = useMemo(() => [...printings.values()].map(([best]) => best), [printings])
   const legend = lines.find((l) => l.zone === "legend")?.card
   const issues = deckIssues(lines)
@@ -419,7 +425,7 @@ export function useDeckDraft(deck?: Deck) {
 
   return {
     /** Someone else's deck (a public one): only to look at. */
-    readOnly: deck !== undefined && !deck.mine,
+    readOnly: preview || (deck !== undefined && !deck.mine),
     /** The deck shows its cards' statuses: tags, status filters and the check step. */
     tracking: tracking === true,
     /** Nobody has said yet whether this (new) deck tracks: its check step asks. */
@@ -435,7 +441,7 @@ export function useDeckDraft(deck?: Deck) {
       )
     },
     // The collection decides each added copy's status, so nothing goes in before it has loaded too.
-    loading: catalogue === undefined || collection === undefined || myLoans.loading,
+    loading,
     name,
     setName,
     title: deckTitle(name, lines),

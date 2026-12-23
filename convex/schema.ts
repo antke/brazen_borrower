@@ -39,6 +39,25 @@ export const deckCardStatus = v.union(v.literal("available"), v.literal("borrowe
 export const deckCard = v.object({ cardId: v.id("cards"), quantity: v.number(), zone: deckZone, status: deckCardStatus })
 
 export default defineSchema({
+  sourceKeys: defineTable({ hash: v.string(), index: v.number() }).index("by_hash", ["hash", "index"]),
+  eventSchedule: defineTable({ eventId: v.string(), importedAt: v.string(), nextRefresh: v.number(), settlesAt: v.number() })
+    .index("by_event", ["eventId"]),
+  sourceEvidence: defineTable({
+    hash: v.string(), eventId: v.string(), resource: v.string(),
+    index: v.number(), chunks: v.number(), payload: v.string(), capturedAt: v.number(),
+  }).index("by_hash", ["hash", "index"]).index("by_event", ["eventId"]),
+  events: defineTable({
+    eventId: v.string(), metadata: v.string(), batch: v.string(),
+    chunkCount: v.number(), entryCount: v.number(), nextRefresh: v.number(),
+    endDate: v.optional(v.union(v.number(), v.null())),
+    contentHash: v.optional(v.string()),
+  }).index("by_event", ["eventId"]).index("by_batch", ["batch"]),
+  snapshotExpiry: defineTable({ batch: v.string(), deleteAfter: v.number() }).index("by_batch", ["batch"]),
+  entryChunks: defineTable({ batch: v.string(), index: v.number(), payload: v.string() }).index("by_batch", ["batch", "index"]),
+  tournamentCards: defineTable({ key: v.string() }).index("by_key", ["key"]),
+  state: defineTable({ key: v.string(), value: v.string() }).index("by_key", ["key"]),
+  requests: defineTable({ at: v.number(), automatic: v.boolean() }).index("by_time", ["at"]),
+
   cards: defineTable(cardFields).index("by_printing", ["printingId"]),
   users: defineTable({ name: v.string(), tokenIdentifier: v.string() }).index("by_token", ["tokenIdentifier"]),
   pool: defineTable({

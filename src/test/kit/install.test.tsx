@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test, vi } from "vitest"
+import { members, session } from "@/test/convex-mock"
 import { labels } from "@/core/labels"
 import { Shell } from "@/kits/keyframery/shell"
 
 vi.mock("convex/react", async () => (await import("@/test/convex-mock")).convexReactMock())
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }))
+const route = vi.hoisted(() => ({ path: "/" }))
+vi.mock("next/navigation", () => ({ usePathname: () => route.path }))
 vi.mock("@clerk/nextjs", () => ({
   SignInButton: ({ children }: { children: unknown }) => children,
   SignOutButton: ({ children }: { children: unknown }) => children,
@@ -15,6 +17,8 @@ vi.mock("@clerk/nextjs", () => ({
 const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)"
 
 afterEach(() => {
+  session.me = members[0]
+  route.path = "/"
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, "standalone")
 })
@@ -45,4 +49,16 @@ test("opened from the Home Screen, there is nothing left to install", async () =
 test("a browser that can't install doesn't offer it", async () => {
   await openAccountMenu("Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
   expect(installItem()).toBeNull()
+})
+
+test("Tournaments has a single active destination for members and is hidden on sign-out", () => {
+  route.path = "/decks/tournaments"
+  const { rerender } = render(<Shell>page</Shell>)
+  const link = screen.getByRole("link", { name: labels.tournaments })
+  expect(link.getAttribute("href")).toBe(route.path)
+  expect(link.getAttribute("aria-current")).toBe("page")
+  expect(screen.getByRole("link", { name: "Decks" }).hasAttribute("aria-current")).toBe(false)
+  session.me = null
+  rerender(<Shell>page</Shell>)
+  expect(screen.queryByRole("link", { name: labels.tournaments })).toBeNull()
 })

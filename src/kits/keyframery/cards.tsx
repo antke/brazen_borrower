@@ -99,6 +99,11 @@ export function CardArt({
 }) {
   // Both images ask for the preview's width, so the thumbnail's download is the preview's too.
   const sizes = `${preview}px`
+  // Some battlefield scans come from the catalogue on their side. Inspect the file once it has loaded.
+  const orient = landscape ? (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget
+    image.toggleAttribute("data-sideways", image.naturalWidth < image.naturalHeight)
+  } : undefined
   const lifted = useRef<HTMLSpanElement>(null)
   // The preview opens in the browser's top layer, above every panel, dialog and scrolling list, whatever their stacking.
   const lift = (open: boolean) => lifted.current?.togglePopover?.(open)
@@ -110,10 +115,10 @@ export function CardArt({
       onPointerEnter={zoom ? () => lift(true) : undefined}
       onPointerLeave={zoom ? () => lift(false) : undefined}
     >
-      {children ?? <Image src={src} alt="" width={size} height={artHeight(size ?? preview, landscape)} sizes={sizes} className={className} />}
+      {children ?? <Image src={src} alt="" width={size} height={artHeight(size ?? preview, landscape)} sizes={sizes} onLoad={orient} className={className} />}
       {zoom && (
         <span ref={lifted} data-slot="card-art-preview" popover="manual" aria-hidden>
-          <Image src={src} alt="" width={preview} height={artHeight(preview, landscape)} sizes={sizes} />
+          <Image src={src} alt="" width={preview} height={artHeight(preview, landscape)} sizes={sizes} onLoad={orient} />
         </span>
       )}
     </span>
@@ -266,6 +271,7 @@ export function CardRow({
     line each of name, detail and controls, so every tile in a grid is the same height. */
 export function CardTile({
   card,
+  inDeck,
   count,
   detail,
   versions = 1,
@@ -274,6 +280,7 @@ export function CardTile({
 }: {
   card: Card
   count?: number
+  inDeck?: boolean
   detail?: string
   /** How many printings the card has (alternate arts and the like); more than one shows in the art's bottom left corner. */
   versions?: number
@@ -283,7 +290,7 @@ export function CardTile({
 }) {
   const bump = useBump<HTMLDivElement>(count)
   return (
-    <Item ref={bump} variant="outline" data-card-tile="" className="h-full">
+    <Item ref={bump} variant="outline" data-card-tile="" data-in-deck={inDeck ? "" : undefined} className="h-full">
       <ItemHeader data-tile-art="" data-clickable={onArtClick ? "" : undefined} onClick={onArtClick}>
         <CardArt src={card.imageUrl} size={180} preview={LARGE_PREVIEW} landscape={isLandscape(card)} className="h-auto w-full" />
         {count ? <Badge data-stamp-count="" data-count="">{count + "x"}</Badge> : null}

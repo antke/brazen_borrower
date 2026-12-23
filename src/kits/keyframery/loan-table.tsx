@@ -56,6 +56,7 @@ function LoanRow({ loan, extra, canReturn }: { loan: Loan; extra?: Extra; canRet
   const [open, setOpen] = useState(false)
   return (
     <TableRow
+      selected={open}
       data-moves=""
       data-clickable=""
       onClick={(event) => pressedRow(event) && setOpen(true)}

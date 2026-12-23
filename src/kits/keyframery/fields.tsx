@@ -17,7 +17,7 @@ import { Field, FieldDescription, FieldLabel } from "@/kits/keyframery/ui/field"
 import { Switch } from "@/kits/keyframery/ui/switch"
 import { Input, InputClear, InputGroup } from "@/kits/keyframery/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/kits/keyframery/ui/tooltip"
-import { Item, ItemContent, ItemDescription } from "@/kits/keyframery/ui/item"
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/kits/keyframery/ui/item"
 import { SearchIcon } from "lucide-react"
 import { labels } from "@/core/labels"
 import {
@@ -140,7 +140,7 @@ export function ChoiceSelect<T extends string>({
 }: {
   label: string
   hideLabel?: boolean
-  options: { value: T; label: string; icon?: React.ReactNode }[]
+  options: { value: T; label: string; icon?: React.ReactNode; detail?: string }[]
   value: T
   onValueChange: (value: T) => void
 }) {
@@ -150,17 +150,24 @@ export function ChoiceSelect<T extends string>({
       {/* No gap: the select's label brings its own space, which lines the field up with a text field beside it. */}
       <div className="flex flex-col">
         <SelectLabel className={hideLabel ? "sr-only" : undefined}>{label}</SelectLabel>
-        <SelectTrigger>
+        <SelectTrigger title={show(value)}>
           <SelectValueIcon />
           <SelectValue />
         </SelectTrigger>
       </div>
-      <SelectContent>
+      <SelectContent className="max-w-[calc(100vw-2rem)]">
         <SelectList>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value} label={option.label}>
               {option.icon && <SelectItemIcon>{option.icon}</SelectItemIcon>}
-              <SelectItemText>{option.label}</SelectItemText>
+              {option.detail ? (
+                <Item className="min-w-0 flex-1">
+                  <ItemContent>
+                    <ItemTitle>{option.label}</ItemTitle>
+                    <ItemDescription>{option.detail}</ItemDescription>
+                  </ItemContent>
+                </Item>
+              ) : <SelectItemText>{option.label}</SelectItemText>}
               <SelectItemIndicator />
             </SelectItem>
           ))}
