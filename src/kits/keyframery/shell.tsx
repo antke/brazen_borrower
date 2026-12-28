@@ -92,7 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Image src={mark} alt="" width={40} height={40} priority className="-my-1.5 size-8 sm:size-10" />
             <span className="font-display text-lg leading-none max-xl:sr-only">Brazen Borrower</span>
           </span>
-          <nav aria-label="Main" data-main-nav="" className="flex items-center justify-between gap-1 overflow-x-auto sm:overflow-visible">
+          <nav aria-label="Main" data-main-nav="" className="flex items-center justify-between gap-1">
             {visible.map(link => (
               <Button
                 key={link.href}
