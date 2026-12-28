@@ -369,6 +369,19 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(readPhoto.mock.lastCall?.[3].aborted).toBe(true)
   })
 
+  test("the deck list's Import image opens a new deck on its import dialog", async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<DecksPage />)
+    const href = screen.getByRole("link", { name: labels.importImage }).getAttribute("href")!
+    unmount()
+    nav.reset(href)
+    render(<DeckBuilderPage id="new" />)
+    const dialog = screen.getByRole("dialog", { name: labels.importDeck })
+    expect((await within(dialog).findByRole<HTMLButtonElement>("button", { name: labels.choosePhoto })).disabled).toBe(false)
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(screen.queryByRole("dialog", { name: labels.importDeck })).toBeNull()
+  })
+
   test("photos wait for the card reader's download, which outlives the dialog and can be tried again", async () => {
     const user = userEvent.setup()
     const isDisabled = (button: HTMLElement) => button.matches(":disabled, [aria-disabled=true]")

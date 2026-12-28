@@ -9,7 +9,7 @@ import { TournamentsPage } from "@/kits/keyframery/tournaments-page"
 import { catalogue, members, mutations, queries, session } from "@/test/convex-mock"
 
 vi.mock("convex/react", async () => (await import("@/test/convex-mock")).convexReactMock())
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }))
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => createElement("a", { href, ...props }) }))
 
 const agent = createAgent()

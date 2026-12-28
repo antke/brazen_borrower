@@ -97,6 +97,7 @@ export const labels = {
   makePrivate: "Make private",
   copyLink: "Copy link",
   newDeck: "New deck",
+  importImage: "Import image",
   deckName: "Deck name",
   renameDeck: "Rename deck",
   browseDeckCards: "Browse cards",

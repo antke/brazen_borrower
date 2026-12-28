@@ -7,7 +7,7 @@ import { catalogue, mutations, queries } from "@/test/convex-mock"
 import { kitCases } from "./kits"
 
 vi.mock("convex/react", async () => (await import("@/test/convex-mock")).convexReactMock())
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }))
 
 const agent = createAgent()
 const legend = { ...catalogue[0], name: "Riven, The Exile", type: "Legend", domains: ["Calm"] }

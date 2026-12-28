@@ -365,7 +365,8 @@ function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolea
     out of hand, the status check follows. */
 /** `compact` (the builder on a phone): the key is just its icon, named by a tooltip. */
 function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean }) {
-  const [open, setOpen] = useState(false)
+  // The deck list's Import image key links to a new deck with this already open.
+  const [open, setOpen] = useState(useSearchParams().has("import"))
   const [text, setText] = useState("")
   const [message, setMessage] = useState<{ text: string; imported: boolean } | null>(null)
   // The status check waits for this dialog to close: one dialog at a time.
@@ -398,11 +399,10 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
     }
     setDownloading(false)
   }
-  function show() {
-    setOpen(true)
+  useEffect(() => {
     // Once got, it stays ready here even where the browser won't keep it (private browsing).
-    void readerReady().then((kept) => setReady((was) => was || kept))
-  }
+    if (open) void readerReady().then((kept) => setReady((was) => was || kept))
+  }, [open])
   async function readPhoto(photo: File) {
     const { signal } = (reader.current = new AbortController())
     setMessage(null)
@@ -433,7 +433,7 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
   )
   return (
     <>
-      <Dialog open={open} onOpenChange={(next: boolean) => (next ? show() : close())}>
+      <Dialog open={open} onOpenChange={(next: boolean) => (next ? setOpen(true) : close())}>
         {compact ? <Tip label={labels.importDeck}>{trigger}</Tip> : trigger}
         <DialogBackdrop />
         <DialogContent className="flex flex-col [--dialog-width:36rem]">
@@ -3111,10 +3111,16 @@ export function DecksPage() {
         title="Decks"
         actions={
           session.signedIn && (
-            <Button variant="primary" render={<Link href="/decks/new" />}>
-              <PlusIcon aria-hidden="true" />
-              {labels.newDeck}
-            </Button>
+            <div className="flex gap-2">
+              <Button render={<Link href="/decks/new?import" />}>
+                <ImageIcon aria-hidden="true" />
+                {labels.importImage}
+              </Button>
+              <Button variant="primary" render={<Link href="/decks/new" />}>
+                <PlusIcon aria-hidden="true" />
+                {labels.newDeck}
+              </Button>
+            </div>
           )
         }
       />
