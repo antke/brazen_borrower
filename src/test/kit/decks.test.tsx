@@ -56,7 +56,7 @@ const completeList = [
   "Legend:", "1 Riven, The Exile", "", "Champion:", "1 Riven, Broken Blade", "", "MainDeck:", "3 Calm Unit",
   ...fillers.map((f) => `3 ${f.name}`), "", "Battlefields:", ...fields.map((f) => `1 ${f.name}`), "", "Rune Pool:", "12 Calm Rune",
 ].join("\n")
-/** Pastes `list` in through the header's Import list dialog. */
+/** Pastes `list` in through the header's Import deck dialog. */
 /** Opens the deck's filters, on a phone (as the tests lay out) a panel behind the toolbar's Filters key. */
 const openFilters = (user: ReturnType<typeof userEvent.setup>, within_: Pick<typeof screen, "getByRole"> = screen) =>
   user.click(within_.getByRole("button", { name: /^Filters/ }))
@@ -307,7 +307,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     }
   })
 
-  test("the Import list dialog closes on a clean import, says which cards a partial one left out, and changes nothing on a failed one", async () => {
+  test("the Import deck dialog closes on a clean import, says which cards a partial one left out, and changes nothing on a failed one", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
     // The steps are just the five browse tabs now.
@@ -330,7 +330,7 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") }).textContent).toContain("3x")
   })
 
-  test("a photo fills the Import list dialog's box to check before importing, says why when it can't, and stops when closed", async () => {
+  test("a photo fills the Import deck dialog's box to check before importing, says why when it can't, and stops when closed", async () => {
     const user = userEvent.setup()
     render(<DeckBuilderPage id="new" />)
     await user.click(screen.getByRole("button", { name: labels.importDeck }))

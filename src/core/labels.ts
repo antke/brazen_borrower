@@ -172,7 +172,7 @@ export const labels = {
   cardPrinting: "Printing",
   removeFromDeck: (card: string, zone: string) => `Take ${card} out of ${zone}`,
   deckList: "Deck list",
-  importDeck: "Import list",
+  importDeck: "Import deck",
   importConfirm: "Import",
   takePhoto: "Take a photo",
   choosePhoto: "Choose a photo",
