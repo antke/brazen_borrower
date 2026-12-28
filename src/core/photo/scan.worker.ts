@@ -36,10 +36,11 @@ self.onmessage = async ({ data: { photo, limits } }: MessageEvent<ScanRequest>) 
   try {
     // Browsers only offer the hashing that checks the recognizer's files on https and localhost.
     if (!isSecureContext) throw new Error("Photos can only be read over a secure connection. Open this page with https.")
-    const frame = await pixels(photo)
+    const frame = photo && (await pixels(photo))
     reply({ step: "loading" })
     const recognizer = await loadRelease(`${FILES}/riftbound-release.json`, { deps: { fetchFn: fetchKept } })
     const { stage } = await loadSpatial(recognizer, `${FILES}/riftbound-spatial.json`, { lazy: false, fetchFn: fetchKept })
+    if (!frame) return reply({ step: "done", cards: [] })
     recognizer.pipeline.setSpatial(stage)
     reply({ step: "reading" })
     const { boxes } = await analyzeFrame(recognizer, frame, undefined, { tracks: false })

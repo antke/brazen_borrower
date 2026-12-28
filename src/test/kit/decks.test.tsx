@@ -36,9 +36,8 @@ vi.mock("next/navigation", async () => {
   }
 })
 // The real one starts a worker that downloads a recognizer.
-const readPhoto = vi.hoisted(() => vi.fn())
-vi.mock("@/core/photo/read-photo", () => ({ readPhoto }))
-const readerReady = vi.hoisted(() => vi.fn())
+const { readPhoto, downloadReader, readerReady } = vi.hoisted(() => ({ readPhoto: vi.fn(), downloadReader: vi.fn(), readerReady: vi.fn(async () => true) }))
+vi.mock("@/core/photo/read-photo", () => ({ readPhoto, downloadReader }))
 vi.mock("@/core/photo/files", () => ({ readerReady }))
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => createElement("a", { href, ...props }) }))
 
@@ -370,28 +369,37 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     expect(readPhoto.mock.lastCall?.[3].aborted).toBe(true)
   })
 
-  test("choosing a photo asks before the card reader's download, and only then", async () => {
+  test("photos wait for the card reader's download, which outlives the dialog and can be tried again", async () => {
     const user = userEvent.setup()
+    const isDisabled = (button: HTMLElement) => button.matches(":disabled, [aria-disabled=true]")
+    const choose = () => screen.getByRole("button", { name: labels.choosePhoto })
+    readerReady.mockResolvedValue(false)
     render(<DeckBuilderPage id="new" />)
     await user.click(screen.getByRole("button", { name: labels.importDeck }))
-    const openPicker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {})
-    const choose = () => user.click(screen.getByRole("button", { name: labels.choosePhoto, hidden: true }))
+    const get = await screen.findByRole("button", { name: labels.getReader })
+    expect(isDisabled(choose())).toBe(true)
+    expect(downloadReader).not.toHaveBeenCalled()
 
-    readerReady.mockResolvedValue(false)
-    await choose()
-    await user.click(within(await screen.findByRole("dialog", { name: labels.getReader })).getByRole("button", { name: "Not now" }))
-    expect(openPicker).not.toHaveBeenCalled()
-    // Declining leaves the import as it was.
-    expect(screen.getByRole("dialog", { name: labels.importDeck })).toBeTruthy()
+    downloadReader.mockRejectedValueOnce(new Error("No connection"))
+    await user.click(get)
+    expect(await screen.findByText("No connection")).toBeTruthy()
+    expect(isDisabled(choose())).toBe(true)
 
-    await choose()
-    await user.click(within(await screen.findByRole("dialog", { name: labels.getReader })).getByRole("button", { name: labels.getReaderConfirm }))
-    expect(openPicker).toHaveBeenCalledTimes(1)
+    let finish = () => {}
+    downloadReader.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
+    await user.click(get)
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    await user.click(screen.getByRole("button", { name: labels.importDeck }))
+    // Still on its way: no starting it twice.
+    expect(screen.getByText(/Downloading/)).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: labels.getReader }))
+    expect(downloadReader).toHaveBeenCalledTimes(2)
+    expect(downloadReader.mock.lastCall?.[0].aborted).toBe(false)
 
+    await act(async () => finish())
+    expect(isDisabled(choose())).toBe(false)
+    expect(screen.queryByRole("button", { name: labels.getReader })).toBeNull()
     readerReady.mockResolvedValue(true)
-    await choose()
-    await vi.waitFor(() => expect(openPicker).toHaveBeenCalledTimes(2))
-    openPicker.mockRestore()
   })
 
   test("adding copies past the collection marks them lent, then not in collection", async () => {

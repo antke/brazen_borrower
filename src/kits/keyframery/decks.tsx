@@ -79,6 +79,7 @@ import {
 import { labels } from "@/core/labels"
 import { useSession } from "@/core/people"
 import { readerReady } from "@/core/photo/files"
+import { downloadReader } from "@/core/photo/read-photo"
 import mark from "@/images/borrower_mark.png"
 import { Badge } from "@/kits/keyframery/ui/badge"
 import { Button } from "@/kits/keyframery/ui/button"
@@ -127,7 +128,7 @@ import { MatZone, Playmat, TableCard } from "./table"
 const zoneLabel = (zone: DeckZone) => ZONES.find((z) => z.zone === zone)!.label.toLowerCase()
 
 /** A sentence the builder wants read whole, politely: kit Alerts are always role="alert". */
-function Note({ warn, title, children }: { warn?: boolean; title?: string; children: React.ReactNode }) {
+function Note({ warn, title, action, children }: { warn?: boolean; title?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div role="status">
       <Item variant="muted" size="sm" data-note="" data-warn={warn ? "" : undefined}>
@@ -137,6 +138,7 @@ function Note({ warn, title, children }: { warn?: boolean; title?: string; child
           {/* Unclamped: the kit cuts descriptions at two lines. */}
           <ItemDescription className="line-clamp-none">{children}</ItemDescription>
         </ItemContent>
+        {action && <ItemActions>{action}</ItemActions>}
       </Item>
     </div>
   )
@@ -332,14 +334,12 @@ function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; o
   )
 }
 
-/** Picks one photo: from the device's files, or `camera`, straight from its camera. Asks first when reading it means a
-    big download. */
+/** Picks one photo: from the device's files, or `camera`, straight from its camera. */
 function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolean; className?: string; disabled: boolean; onPhoto: (photo: File) => void }) {
   const picker = useRef<HTMLInputElement>(null)
-  const [asking, setAsking] = useState(false)
   return (
     <>
-      <Button className={className} disabled={disabled} onClick={async () => ((await readerReady()) ? picker.current?.click() : setAsking(true))}>
+      <Button className={className} disabled={disabled} onClick={() => picker.current?.click()}>
         {camera ? <CameraIcon aria-hidden="true" /> : <ImageIcon aria-hidden="true" />}
         {camera ? labels.takePhoto : labels.choosePhoto}
       </Button>
@@ -356,29 +356,6 @@ function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolea
           e.target.value = ""
         }}
       />
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogBackdrop />
-        <DialogContent>
-          <div className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>{labels.getReader}</DialogTitle>
-              <DialogDescription>It finds the cards in your photo. It’s a one-time 46 MB download, and your photos stay on this device.</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose render={<Button />}>Not now</DialogClose>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setAsking(false)
-                  picker.current?.click()
-                }}
-              >
-                {labels.getReaderConfirm}
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
     </>
   )
 }
@@ -397,7 +374,35 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
   // A photo being read into the list, and what the reader is doing.
   const [reading, setReading] = useState<"loading" | "reading" | null>(null)
   const reader = useRef<AbortController>(null)
-  useEffect(() => () => reader.current?.abort(), [])
+  // The card reader, a big download, is got only when asked for; until then there's no picking a photo.
+  const [ready, setReady] = useState<boolean>()
+  const [downloading, setDownloading] = useState(false)
+  const download = useRef<AbortController>(null)
+  useEffect(
+    () => () => {
+      reader.current?.abort()
+      download.current?.abort()
+    },
+    []
+  )
+  /** Carries on when the dialog closes: it was asked for, and the next photo needs it. */
+  async function getReader() {
+    const { signal } = (download.current = new AbortController())
+    setMessage(null)
+    setDownloading(true)
+    try {
+      await downloadReader(signal)
+      setReady(true)
+    } catch (e) {
+      if (!signal.aborted) setMessage({ text: errorMessage(e), imported: false })
+    }
+    setDownloading(false)
+  }
+  function show() {
+    setOpen(true)
+    // Once got, it stays ready here even where the browser won't keep it (private browsing).
+    void readerReady().then((kept) => setReady((was) => was || kept))
+  }
   async function readPhoto(photo: File) {
     const { signal } = (reader.current = new AbortController())
     setMessage(null)
@@ -428,7 +433,7 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
   )
   return (
     <>
-      <Dialog open={open} onOpenChange={(next: boolean) => (next ? setOpen(true) : close())}>
+      <Dialog open={open} onOpenChange={(next: boolean) => (next ? show() : close())}>
         {compact ? <Tip label={labels.importDeck}>{trigger}</Tip> : trigger}
         <DialogBackdrop />
         <DialogContent className="flex flex-col [--dialog-width:36rem]">
@@ -442,9 +447,14 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
             </DialogHeader>
             <div className="flex flex-wrap gap-2">
               {/* Only a touch screen's file picker opens the camera; a computer's would be the same button twice. */}
-              <PhotoButton camera className="hidden pointer-coarse:inline-flex" disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
-              <PhotoButton disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
+              <PhotoButton camera className="hidden pointer-coarse:inline-flex" disabled={!ready || draft.loading || reading !== null} onPhoto={readPhoto} />
+              <PhotoButton disabled={!ready || draft.loading || reading !== null} onPhoto={readPhoto} />
             </div>
+            {ready === false && (
+              <Note action={<Button disabled={downloading} focusableWhenDisabled onClick={getReader}>{labels.getReader}</Button>}>
+                {downloading ? "Downloading the card reader…" : "Using photos needs a one-time 46 MB download. Your photos stay on this device."}
+              </Note>
+            )}
             {reading && <Note>{reading === "loading" ? "Getting the card reader ready…" : "Reading the cards…"}</Note>}
             <Field>
               <FieldLabel>{labels.deckList}</FieldLabel>
