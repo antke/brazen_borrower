@@ -4,6 +4,7 @@ import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   GalleryHorizontalEndIcon,
+  CameraIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ClipboardPasteIcon,
@@ -13,6 +14,7 @@ import {
   ClockIcon,
   CopyIcon,
   EllipsisIcon,
+  ImageIcon,
   InfoIcon,
   LayoutGridIcon,
   ListIcon,
@@ -38,11 +40,11 @@ import {
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Fragment, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { LANDSCAPE, PORTRAIT, fitCards, fitLines, fullDeckCardHeight, useBoxSize, useMinWidth } from "@/core/fit"
 import { deckStats, type DeckStats as DeckStatsOf } from "@/core/deck-stats"
 import { HAND_SIZE, MAX_DRAWS_PER_TURN, MULLIGAN_MAX, TURNS, chanceToDraw, drawOdds, expectedRunes, runesBy, useSampleHand } from "@/core/sample-hand"
-import { formatDate } from "@/core/format"
+import { errorMessage, formatDate } from "@/core/format"
 import { cn } from "@/kits/keyframery/lib/utils"
 import {
   BROWSE,
@@ -329,7 +331,33 @@ function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; o
   )
 }
 
-/** Pasting a list in, from a button in the builder's header. A clean import closes the dialog; one that left cards out
+/** Picks one photo: from the device's files, or `camera`, straight from its camera. */
+function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolean; className?: string; disabled: boolean; onPhoto: (photo: File) => void }) {
+  const picker = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <Button className={className} disabled={disabled} onClick={() => picker.current?.click()}>
+        {camera ? <CameraIcon aria-hidden="true" /> : <ImageIcon aria-hidden="true" />}
+        {camera ? labels.takePhoto : labels.choosePhoto}
+      </Button>
+      {/* Kit exception: the kit has no file input; the Button above opens this native picker. */}
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        capture={camera && "environment"}
+        hidden
+        onChange={(e) => {
+          const photo = e.target.files?.[0]
+          if (photo) onPhoto(photo)
+          e.target.value = ""
+        }}
+      />
+    </>
+  )
+}
+
+/** Pasting a list in, or reading one from a photo, from a button in the builder's header. A clean import closes the dialog; one that left cards out
     stays open to say which; one that failed says why and changes nothing. Then, if the collection leaves any copies
     out of hand, the status check follows. */
 /** `compact` (the builder on a phone): the key is just its icon, named by a tooltip. */
@@ -340,7 +368,27 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
   // The status check waits for this dialog to close: one dialog at a time.
   const [review, setReview] = useState(false)
   const [reviewing, setReviewing] = useState(false)
+  // A photo being read into the list, and what the reader is doing.
+  const [reading, setReading] = useState<"loading" | "reading" | null>(null)
+  const reader = useRef<AbortController>(null)
+  useEffect(() => () => reader.current?.abort(), [])
+  async function readPhoto(photo: File) {
+    const { signal } = (reader.current = new AbortController())
+    setMessage(null)
+    setReading("loading")
+    try {
+      const list = await draft.readPhoto(photo, setReading, signal)
+      setText(list.text)
+      setMessage({ text: list.note, imported: false })
+    } catch (e) {
+      if (!signal.aborted) setMessage({ text: errorMessage(e), imported: false })
+    }
+    // Closing the dialog already did this, and another photo may be on its way since.
+    if (!signal.aborted) setReading(null)
+  }
   function close() {
+    reader.current?.abort()
+    setReading(null)
     setOpen(false)
     setMessage(null)
     setReviewing(review)
@@ -364,9 +412,16 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
               <DialogTitle>{labels.importDeck}</DialogTitle>
               <DialogDescription>
                 Paste a list in the sectioned text format (Legend:, Champion:, MainDeck:, Battlefields:, Rune Pool:, Sideboard:) or
-                TopDeck’s ~~Heading~~ one, or a deck code from Piltover Archive and other deck sites. It replaces the cards so far.
+                TopDeck’s ~~Heading~~ one, or a deck code from Piltover Archive and other deck sites. Or read the list from a photo of
+                the deck laid out, which stays on your device. It replaces the cards so far.
               </DialogDescription>
             </DialogHeader>
+            <div className="flex flex-wrap gap-2">
+              {/* Only a touch screen's file picker opens the camera; a computer's would be the same button twice. */}
+              <PhotoButton camera className="hidden pointer-coarse:inline-flex" disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
+              <PhotoButton disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
+            </div>
+            {reading && <Note>{reading === "loading" ? "Getting the card reader ready. The first time, it downloads about 46 MB." : "Reading the cards. This can take a minute on a phone."}</Note>}
             <Field>
               <FieldLabel>{labels.deckList}</FieldLabel>
               <Textarea value={text} onValueChange={setText} placeholder={"Legend:\n1 Riven, The Exile\n\nMainDeck:\n3 …"} />
@@ -377,7 +432,7 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
               <DialogClose render={<Button />}>{message?.imported ? "Done" : "Cancel"}</DialogClose>
               <Button
                 variant="primary"
-                disabled={!text.trim() || draft.loading}
+                disabled={!text.trim() || draft.loading || reading !== null}
                 onClick={() => {
                   const { imported, problem, review: needsReview } = draft.importText(text)
                   if (!imported) return setMessage({ text: problem, imported })

@@ -13,6 +13,9 @@ export const cardLabel = (card: Pick<CatalogCard, "name" | "set" | "number">) =>
 /** The printing, for showing under a card's name: "SFD 025". */
 export const cardMeta = (card: Pick<CatalogCard, "set" | "number">) => `${card.set} ${card.number}`
 
+/** A printing's code in deck codes: "OGN-007a", "RAD-R01" (upper-cased so the two sides compare). */
+export const cardCode = (card: Pick<CatalogCard, "set" | "number">) => `${card.set}-${card.number}`.toUpperCase()
+
 /** The names of each champion's legends, by the champion in lower case: "leblanc" → "LeBlanc, Deceiver" and "Deceiver". */
 export type Legends = Map<string, string[]>
 

@@ -173,6 +173,8 @@ export const labels = {
   deckList: "Deck list",
   importDeck: "Import list",
   importConfirm: "Import",
+  takePhoto: "Take a photo",
+  choosePhoto: "Choose a photo",
   saveDeck: "Save deck",
   copyExport: (format: string) => `Copy ${format.toLowerCase()}`,
   exportFormat: "Export format",

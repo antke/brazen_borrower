@@ -18,17 +18,16 @@ import {
   type DeckZone,
   type ParsedLine,
 } from "../../convex/lib/decks"
-import { cardMeta, signatureNames, useLegends, type Card } from "./cards"
+import { cardCode, cardMeta, signatureNames, useLegends, type Card } from "./cards"
 import { decodeDeckCode, encodeDeckCode, parseCardCode } from "./deck-code"
 import { errorMessage } from "./format"
 import { labels } from "./labels"
 import { cardsPhrase, notify } from "./notices"
 import { useMyLoans } from "./loans"
+import { copyLimits, photoList } from "./photo/list"
+import { readPhoto } from "./photo/read-photo"
 
 export { STATUSES, ZONES, baseName, buyList, deckIssues, deckText, deckTitle, type DeckStatus, type DeckZone } from "../../convex/lib/decks"
-
-/** A printing's code in deck codes: "OGN-007a", "RAD-R01" (upper-cased so the two sides compare). */
-const cardCode = (card: { set: string; number: string }) => `${card.set}-${card.number}`.toUpperCase()
 
 /** The deck as a deck code. A printing the format can't carry (a promo set, a third alternate art) goes in as another
     printing of the same card from `catalogue`, the plainest first. Throws when a card has none. */
@@ -501,6 +500,11 @@ export function useDeckDraft(deck?: Deck, initialLines: DraftLine[] = [], previe
       } catch (e) {
         return { imported: false, problem: errorMessage(e), review: false }
       }
+    },
+    /** Reads a photo of a deck into a list to check, then import. Rejects with why it couldn't. */
+    async readPhoto(photo: Blob, onStep: Parameters<typeof readPhoto>[2], signal: AbortSignal) {
+      const cards = catalogue ?? []
+      return photoList(await readPhoto(photo, copyLimits(cards), onStep, signal), cards, cardFinder(cards, owned))
     },
     text: () => deckText(lines),
     /** Saves the deck, or `using`: the deck with changes made just now (a review's), which state hasn't caught up with.

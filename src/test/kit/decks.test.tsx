@@ -35,6 +35,9 @@ vi.mock("next/navigation", async () => {
     useSearchParams: () => useSyncExternalStore(nav.subscribe, nav.params),
   }
 })
+// The real one starts a worker that downloads a recognizer.
+const readPhoto = vi.hoisted(() => vi.fn())
+vi.mock("@/core/photo/read-photo", () => ({ readPhoto }))
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => createElement("a", { href, ...props }) }))
 
 const legend = { ...catalogue[0], _id: "c9", name: "Riven, The Exile", type: "Legend", domains: ["Calm", "Chaos"], tags: ["Riven"] }
@@ -324,6 +327,45 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     await importCompleteDeck(user)
     expect(screen.queryByRole("dialog", { name: labels.importDeck })).toBeNull()
     expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") }).textContent).toContain("3x")
+  })
+
+  test("a photo fills the Import list dialog's box to check before importing, says why when it can't, and stops when closed", async () => {
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await user.click(screen.getByRole("button", { name: labels.importDeck }))
+    const dialog = screen.getByRole("dialog", { name: labels.importDeck })
+    const list = within(dialog).getByLabelText<HTMLTextAreaElement>(labels.deckList)
+    const confirm = within(dialog).getByRole<HTMLButtonElement>("button", { name: labels.importConfirm })
+    const pick = () => {
+      const pickers = dialog.querySelectorAll('input[type="file"]')
+      fireEvent.change(pickers[pickers.length - 1], { target: { files: [new File(["photo"], "deck.jpg", { type: "image/jpeg" })] } })
+    }
+
+    await user.type(list, "1 Calm Rune")
+    readPhoto.mockRejectedValueOnce(new Error("This photo can't be opened."))
+    pick()
+    expect(await within(dialog).findByText("This photo can't be opened.")).toBeTruthy()
+    expect(list.value).toBe("1 Calm Rune")
+
+    let finish: (cards: { code: string; name: string; quantity: number }[]) => void = () => {}
+    readPhoto.mockImplementationOnce((_photo, _limits, onStep) => (onStep("reading"), new Promise((resolve) => (finish = resolve))))
+    pick()
+    expect(await within(dialog).findByText(/Reading the cards/)).toBeTruthy()
+    expect(confirm.disabled).toBe(true)
+    await act(async () => finish([{ code: "ZZZ-001", name: "Calm Unit", quantity: 2 }]))
+    expect(list.value).toContain("2 Calm Unit")
+    expect(within(dialog).getByText(/Found 2 cards/)).toBeTruthy()
+    // Nothing is in the deck until the list is imported.
+    expect(screen.queryByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck"), hidden: true })).toBeNull()
+    await user.click(confirm)
+    expect(screen.getByRole("button", { name: labels.removeOneFromDeck("Calm Unit", "main deck") }).textContent).toContain("2x")
+
+    await user.click(screen.getByRole("button", { name: labels.importDeck }))
+    readPhoto.mockImplementationOnce(() => new Promise(() => {}))
+    const again = screen.getByRole("dialog", { name: labels.importDeck })
+    fireEvent.change(again.querySelector('input[type="file"]')!, { target: { files: [new File(["photo"], "deck.jpg", { type: "image/jpeg" })] } })
+    await user.click(within(again).getByRole("button", { name: "Cancel" }))
+    expect(readPhoto.mock.lastCall?.[3].aborted).toBe(true)
   })
 
   test("adding copies past the collection marks them lent, then not in collection", async () => {
