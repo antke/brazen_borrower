@@ -2,17 +2,14 @@
     only the recognizer's files are downloaded. One photo per worker. */
 import { analyzeFrame, analysisSize, loadRelease, loadSpatial } from "@tabletopcv/core"
 import { countCopies, type SeenCard } from "./count"
+import { FILES, KEPT } from "./files"
 import type { ScanReply, ScanRequest } from "./read-photo"
-
-// shortcut: TabletopCV's own demo files, pinned to one revision and checked by hash; copy them to our own storage if
-// that page goes away or a new set is missing from it.
-const FILES = "https://huggingface.co/ryangdev/tabletopcv-demo-v020/resolve/12628bdd2afaabbb43f75ffc53c80ad9a2af3928"
 
 /** Fetches a recognizer file once: about 39 MB in all (its runtime, from our own server, is 7 more), and the host tells
     browsers not to keep them. */
 async function fetchKept(input: RequestInfo | URL, init?: RequestInit) {
   // Storage can be off or full: then it's just a download.
-  const kept = await caches.open("card-recognizer").catch(() => undefined)
+  const kept = await caches.open(KEPT).catch(() => undefined)
   const url = input instanceof Request ? input.url : String(input)
   const hit = await kept?.match(url)
   if (hit) return hit

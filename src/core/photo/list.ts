@@ -1,4 +1,4 @@
-import { deckIssues, deckText, resolveDeck } from "../../../convex/lib/decks"
+import { ZONES, deckText, resolveDeck } from "../../../convex/lib/decks"
 import { cardCode, type Card } from "../cards"
 import type { Limits, PhotoCard } from "./read-photo"
 
@@ -23,11 +23,16 @@ export function photoList(found: PhotoCard[], catalogue: Card[], byName: (name: 
   const deck = lines.filter((l) => l.card.supertype !== "Token")
   if (deck.length === 0) throw new Error("No cards found. Lay the deck flat, with every card's front in view, and fill the photo with it.")
   const total = deck.reduce((sum, l) => sum + l.quantity, 0)
+  // The builder lists a deck's other problems once it's imported; here, just what the photo may have hidden.
+  const short = ZONES.filter(({ zone }) => zone !== "side").flatMap(({ zone, label, size }) => {
+    const missing = size - deck.filter((l) => l.zone === zone).reduce((sum, l) => sum + l.quantity, 0)
+    return missing > 0 ? [`${label.toLowerCase()} (${missing})`] : []
+  })
   return {
     text: deckText(deck),
     note: [
-      `Found ${total} cards. Check them before importing: a copy deep in a stack is easily missed.`,
-      ...deckIssues(deck).problems.map((p) => `${p}.`),
+      `Found ${total} cards. Some layouts are hard to read, so check the list.`,
+      ...(short.length ? [`Not found: ${short.join(", ")}.`] : []),
       ...(unknown.length ? [`Not in the catalogue, so left out: ${unknown.map((code) => names.get(code) ?? code).join(", ")}.`] : []),
     ].join(" "),
   }

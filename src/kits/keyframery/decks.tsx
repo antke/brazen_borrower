@@ -78,6 +78,7 @@ import {
 } from "@/core/decks"
 import { labels } from "@/core/labels"
 import { useSession } from "@/core/people"
+import { readerReady } from "@/core/photo/files"
 import mark from "@/images/borrower_mark.png"
 import { Badge } from "@/kits/keyframery/ui/badge"
 import { Button } from "@/kits/keyframery/ui/button"
@@ -331,12 +332,14 @@ function Results({ draft, browse, onAdd }: { draft: DeckDraft; browse: Browse; o
   )
 }
 
-/** Picks one photo: from the device's files, or `camera`, straight from its camera. */
+/** Picks one photo: from the device's files, or `camera`, straight from its camera. Asks first when reading it means a
+    big download. */
 function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolean; className?: string; disabled: boolean; onPhoto: (photo: File) => void }) {
   const picker = useRef<HTMLInputElement>(null)
+  const [asking, setAsking] = useState(false)
   return (
     <>
-      <Button className={className} disabled={disabled} onClick={() => picker.current?.click()}>
+      <Button className={className} disabled={disabled} onClick={async () => ((await readerReady()) ? picker.current?.click() : setAsking(true))}>
         {camera ? <CameraIcon aria-hidden="true" /> : <ImageIcon aria-hidden="true" />}
         {camera ? labels.takePhoto : labels.choosePhoto}
       </Button>
@@ -353,6 +356,29 @@ function PhotoButton({ camera, className, disabled, onPhoto }: { camera?: boolea
           e.target.value = ""
         }}
       />
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogBackdrop />
+        <DialogContent>
+          <div className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>{labels.getReader}</DialogTitle>
+              <DialogDescription>It finds the cards in your photo. It’s a one-time 46 MB download, and your photos stay on this device.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose render={<Button />}>Not now</DialogClose>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setAsking(false)
+                  picker.current?.click()
+                }}
+              >
+                {labels.getReaderConfirm}
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
@@ -411,9 +437,7 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
             <DialogHeader>
               <DialogTitle>{labels.importDeck}</DialogTitle>
               <DialogDescription>
-                Paste a list in the sectioned text format (Legend:, Champion:, MainDeck:, Battlefields:, Rune Pool:, Sideboard:) or
-                TopDeck’s ~~Heading~~ one, or a deck code from Piltover Archive and other deck sites. Or read the list from a photo of
-                the deck laid out, which stays on your device. It replaces the cards so far.
+                Paste a deck list or deck code, or use a photo of the deck laid out. It replaces the cards so far.
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-wrap gap-2">
@@ -421,7 +445,7 @@ function ImportDialog({ draft, compact }: { draft: DeckDraft; compact?: boolean 
               <PhotoButton camera className="hidden pointer-coarse:inline-flex" disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
               <PhotoButton disabled={draft.loading || reading !== null} onPhoto={readPhoto} />
             </div>
-            {reading && <Note>{reading === "loading" ? "Getting the card reader ready. The first time, it downloads about 46 MB." : "Reading the cards. This can take a minute on a phone."}</Note>}
+            {reading && <Note>{reading === "loading" ? "Getting the card reader ready…" : "Reading the cards…"}</Note>}
             <Field>
               <FieldLabel>{labels.deckList}</FieldLabel>
               <Textarea value={text} onValueChange={setText} placeholder={"Legend:\n1 Riven, The Exile\n\nMainDeck:\n3 …"} />

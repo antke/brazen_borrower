@@ -38,6 +38,8 @@ vi.mock("next/navigation", async () => {
 // The real one starts a worker that downloads a recognizer.
 const readPhoto = vi.hoisted(() => vi.fn())
 vi.mock("@/core/photo/read-photo", () => ({ readPhoto }))
+const readerReady = vi.hoisted(() => vi.fn())
+vi.mock("@/core/photo/files", () => ({ readerReady }))
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => createElement("a", { href, ...props }) }))
 
 const legend = { ...catalogue[0], _id: "c9", name: "Riven, The Exile", type: "Legend", domains: ["Calm", "Chaos"], tags: ["Riven"] }
@@ -366,6 +368,30 @@ describe.each(kitCases)("%s kit: decks", (_, { DecksPage, DeckBuilderPage }) => 
     fireEvent.change(again.querySelector('input[type="file"]')!, { target: { files: [new File(["photo"], "deck.jpg", { type: "image/jpeg" })] } })
     await user.click(within(again).getByRole("button", { name: "Cancel" }))
     expect(readPhoto.mock.lastCall?.[3].aborted).toBe(true)
+  })
+
+  test("choosing a photo asks before the card reader's download, and only then", async () => {
+    const user = userEvent.setup()
+    render(<DeckBuilderPage id="new" />)
+    await user.click(screen.getByRole("button", { name: labels.importDeck }))
+    const openPicker = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {})
+    const choose = () => user.click(screen.getByRole("button", { name: labels.choosePhoto, hidden: true }))
+
+    readerReady.mockResolvedValue(false)
+    await choose()
+    await user.click(within(await screen.findByRole("dialog", { name: labels.getReader })).getByRole("button", { name: "Not now" }))
+    expect(openPicker).not.toHaveBeenCalled()
+    // Declining leaves the import as it was.
+    expect(screen.getByRole("dialog", { name: labels.importDeck })).toBeTruthy()
+
+    await choose()
+    await user.click(within(await screen.findByRole("dialog", { name: labels.getReader })).getByRole("button", { name: labels.getReaderConfirm }))
+    expect(openPicker).toHaveBeenCalledTimes(1)
+
+    readerReady.mockResolvedValue(true)
+    await choose()
+    await vi.waitFor(() => expect(openPicker).toHaveBeenCalledTimes(2))
+    openPicker.mockRestore()
   })
 
   test("adding copies past the collection marks them lent, then not in collection", async () => {

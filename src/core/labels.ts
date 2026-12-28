@@ -175,6 +175,8 @@ export const labels = {
   importConfirm: "Import",
   takePhoto: "Take a photo",
   choosePhoto: "Choose a photo",
+  getReader: "Download the card reader?",
+  getReaderConfirm: "Download",
   saveDeck: "Save deck",
   copyExport: (format: string) => `Copy ${format.toLowerCase()}`,
   exportFormat: "Export format",

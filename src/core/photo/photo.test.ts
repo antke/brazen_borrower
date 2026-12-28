@@ -53,6 +53,12 @@ it.each([
   expect(countCopies(photo, seen, () => 1).get("a")).toBe(1)
 })
 
+it("follows a long fan of runes, spaced unlike the other stacks", () => {
+  const stacks = [3, 2, 3].map((copies, i): Stack => ({ id: "abc"[i], x: 290 + i * 200, y: 200, copies, fan: [0, -50] }))
+  const { photo, seen } = photograph([...stacks, { id: "r", x: 60, y: 400, copies: 9, fan: [0, -28] }], 0)
+  expect(Object.fromEntries(countCopies(photo, seen, (id) => (id === "r" ? 12 : 3)))).toEqual({ a: 3, b: 2, c: 3, r: 9 })
+})
+
 const card = (name: string, number: string, type: string, extra: Partial<Card> = {}) =>
   ({ _id: number, name, set: "OGN", number, type, domains: [], tags: [], imageUrl: "", ...extra }) as unknown as Card
 const catalogue = [
@@ -82,7 +88,7 @@ it("turns the cards found into a list the import reads, without tokens", () => {
   const { text, note } = photoList(found, catalogue, () => undefined)
   expect(text).toBe("Legend:\n1 Viktor, Herald of the Arcane\n\nChampion:\n1 Viktor, Leader\n\nMainDeck:\n3 Stupefy\n\nBattlefields:\n1 The Grand Plaza\n")
   expect(note).toContain("Found 6 cards.")
-  expect(note).toContain("Main deck: 3 of 39.")
+  expect(note).toContain("Not found: main deck (36), runes (12), battlefields (2).")
   expect(note).toContain("From Tomorrow's Set")
   expect(() => photoList([found[5]], catalogue, () => undefined)).toThrow("No cards found")
 })

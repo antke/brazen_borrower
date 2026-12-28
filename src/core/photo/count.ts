@@ -9,14 +9,14 @@ export type Quad = readonly [Point, Point, Point, Point]
 export type SeenCard = { id: string; score: number; similarity: number; quad: Quad }
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number }
 
-// A straightened card, in pixels, and the table kept around it.
+// A straightened card, in pixels.
 const W = 100
 const H = 140
+/** Cards a deck holds more of than this are runes: a long fan, laid apart from the other stacks and spaced its own way. */
+const LONG = 3
+/** The table kept around a card, as shares of it: enough for the copies behind it, or for a long fan. */
 const MARGIN = 0.72
-const PAD_X = Math.round(W * MARGIN)
-const PAD_Y = Math.round(H * MARGIN)
-const COLS = W + 2 * PAD_X
-const ROWS = H + 2 * PAD_Y
+const LONG_MARGIN = 3
 /** How deep an edge strip is compared, and how far inside the card it starts: past the sleeve and most of the frame,
     which all cards share. */
 const STRIP = 15
@@ -61,19 +61,23 @@ function projection(from: Quad, to: Quad): Projection | null {
 
 const CARD: Quad = [[0, 0], [W, 0], [W, H], [0, H]]
 
-type Straight = { across: Float32Array; down: Float32Array }
+type Straight = { across: Float32Array; down: Float32Array; padX: number; padY: number; cols: number; rows: number }
 
 /** The card and the table around it, straightened, as which way brightness changes at each point, not how much: that
     evens out shade and glare, and a frame's strong lines count no more than the art. NaN outside the photo. */
-function straighten({ data, width, height }: Pixels, toPhoto: Projection): Straight {
-  const light = new Float32Array(COLS * ROWS).fill(NaN)
+function straighten({ data, width, height }: Pixels, toPhoto: Projection, margin: number): Straight {
+  const padX = Math.round(W * margin)
+  const padY = Math.round(H * margin)
+  const cols = W + 2 * padX
+  const rows = H + 2 * padY
+  const light = new Float32Array(cols * rows).fill(NaN)
   const luma = (x: number, y: number) => {
     const i = (y * width + x) * 4
     return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
   }
-  for (let row = 0; row < ROWS; row++)
-    for (let col = 0; col < COLS; col++) {
-      const [x, y] = toPhoto(col - PAD_X, row - PAD_Y)
+  for (let row = 0; row < rows; row++)
+    for (let col = 0; col < cols; col++) {
+      const [x, y] = toPhoto(col - padX, row - padY)
       const left = Math.floor(x)
       const top = Math.floor(y)
       if (!(left >= 0 && top >= 0 && left + 1 < width && top + 1 < height)) continue
@@ -81,32 +85,32 @@ function straighten({ data, width, height }: Pixels, toPhoto: Projection): Strai
       const fy = y - top
       const upper = luma(left, top) * (1 - fx) + luma(left + 1, top) * fx
       const lower = luma(left, top + 1) * (1 - fx) + luma(left + 1, top + 1) * fx
-      light[row * COLS + col] = Math.log(upper * (1 - fy) + lower * fy + 16)
+      light[row * cols + col] = Math.log(upper * (1 - fy) + lower * fy + 16)
     }
-  const across = new Float32Array(COLS * ROWS).fill(NaN)
-  const down = new Float32Array(COLS * ROWS).fill(NaN)
-  for (let row = 1; row + 1 < ROWS; row++)
-    for (let col = 1; col + 1 < COLS; col++) {
-      const i = row * COLS + col
+  const across = new Float32Array(cols * rows).fill(NaN)
+  const down = new Float32Array(cols * rows).fill(NaN)
+  for (let row = 1; row + 1 < rows; row++)
+    for (let col = 1; col + 1 < cols; col++) {
+      const i = row * cols + col
       const gx = light[i + 1] - light[i - 1]
-      const gy = light[i + COLS] - light[i - COLS]
+      const gy = light[i + cols] - light[i - cols]
       const size = Math.hypot(gx, gy) + 0.06
       across[i] = gx / size
       down[i] = gy / size
     }
-  return { across, down }
+  return { across, down, padX, padY, cols, rows }
 }
 
 type Strip = { x: number; y: number; w: number; h: number }
 
 /** How alike the strip and the equal one at (bx, by) look, over the points inside the photo: 1 the same, 0 unrelated. */
-function alike({ across, down }: Straight, a: Strip, bx: number, by: number) {
-  if (bx < 0 || by < 0 || bx + a.w > COLS || by + a.h > ROWS) return -1
+function alike({ across, down, cols, rows }: Straight, a: Strip, bx: number, by: number) {
+  if (bx < 0 || by < 0 || bx + a.w > cols || by + a.h > rows) return -1
   let n = 0, ax = 0, ay = 0, bX = 0, bY = 0, aa = 0, bb = 0, ab = 0
   for (let row = 0; row < a.h; row++)
     for (let col = 0; col < a.w; col++) {
-      const i = (a.y + row) * COLS + a.x + col
-      const j = (by + row) * COLS + bx + col
+      const i = (a.y + row) * cols + a.x + col
+      const j = (by + row) * cols + bx + col
       const px = across[i], py = down[i], qx = across[j], qy = down[j]
       if (Number.isNaN(px + py + qx + qy)) continue
       n++
@@ -142,10 +146,10 @@ function nextCopy(card: Straight, front: Strip, from: Strip, [sx, sy]: Point, ne
 const SIDES: Point[] = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 
 /** The front card's edge on one side, as the strip to look for. */
-const edge = ([sx, sy]: Point): Strip =>
+const edge = ({ padX, padY }: Straight, [sx, sy]: Point): Strip =>
   sx
-    ? { x: PAD_X + (sx < 0 ? INSET : W - STRIP - INSET), y: PAD_Y + 6, w: STRIP, h: H - 12 }
-    : { x: PAD_X + 6, y: PAD_Y + (sy < 0 ? INSET : H - STRIP - INSET), w: W - 12, h: STRIP }
+    ? { x: padX + (sx < 0 ? INSET : W - STRIP - INSET), y: padY + 6, w: STRIP, h: H - 12 }
+    : { x: padX + 6, y: padY + (sy < 0 ? INSET : H - STRIP - INSET), w: W - 12, h: STRIP }
 
 /** One side of a front card: which way it faces on the photo (0 right, 1 down, 2 left, 3 up), and the likeliest copy there. */
 type Side = { side: Point; facing: number; first: Copy }
@@ -155,7 +159,7 @@ function lookAt(card: Straight, toPhoto: Projection, side: Point): Side {
   const [ax, ay] = toPhoto(W / 2, H / 2)
   const [bx, by] = toPhoto(W / 2 + side[0] * 20, H / 2 + side[1] * 20)
   const size = side[0] ? W : H
-  const strip = edge(side)
+  const strip = edge(card, side)
   return {
     side,
     facing: (Math.round(Math.atan2(by - ay, bx - ax) / (Math.PI / 2)) + 4) % 4,
@@ -182,9 +186,9 @@ function usualFan(fronts: Front[]): Fan | null {
 function stackSize({ card, sides }: Front, fan: Fan | null, limit: number) {
   const usual = fan && sides.find((s) => s.facing === fan.facing)
   const { side, first } = usual ?? likeliest(sides)
-  const front = edge(side)
+  const front = edge(card, side)
   let copy = fan && usual ? nextCopy(card, front, front, side, ...around(fan.step)) : first
-  const least = usual ? ALIKE_WHERE_EXPECTED : ALIKE
+  const least = usual || limit > LONG ? ALIKE_WHERE_EXPECTED : ALIKE
   let copies = 1
   while (copy.score >= least && copies < limit) {
     copies++
@@ -209,14 +213,14 @@ export function countCopies(photo: Pixels, cards: SeenCard[], limit: (id: string
       return (front.id === id || similarity < SURE_NAME) && Math.abs(x / W - 0.5) < STEP[1] && Math.abs(y / H - 0.5) < STEP[1]
     })
     if (tucked) continue
-    const card = straighten(photo, toPhoto)
+    const card = straighten(photo, toPhoto, limit(id) > LONG ? LONG_MARGIN : MARGIN)
     fronts.push({ id, toCard, card, sides: SIDES.map((side) => lookAt(card, toPhoto, side)) })
   }
   const fan = usualFan(fronts)
   const counts = new Map<string, number>()
   for (const front of fronts) {
     const most = limit(front.id)
-    counts.set(front.id, Math.min(most, (counts.get(front.id) ?? 0) + stackSize(front, fan, most)))
+    counts.set(front.id, Math.min(most, (counts.get(front.id) ?? 0) + stackSize(front, most > LONG ? null : fan, most)))
   }
   return counts
 }
