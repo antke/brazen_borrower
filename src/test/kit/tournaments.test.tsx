@@ -287,6 +287,24 @@ test("the event menu identifies a tournament by name, date and attendance", asyn
   expect(screen.getByRole("combobox", { name: labels.tournamentEvent }).textContent).toContain("Test Cup")
 })
 
+test("the snapshot and allowed player names load when empty query values are dropped", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const params = new URL(url, "https://example.test").searchParams
+    if (params.get("snapshot")) return Response.json({ ...file, events: [{ ...file.events[0], id: "cup" }] })
+    if (params.get("players")) return Response.json({ list0: "Test Player" })
+    return Response.json({ allowed: true, batches: [], live: false })
+  }))
+  render(<TournamentsPage />)
+  expect(await screen.findByText(/Test Player/)).toBeTruthy()
+})
+
+test("a feed response in place of the snapshot offers a retry without crashing", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ allowed: false, batches: [], live: false }))
+  render(<TournamentsPage />)
+  await userEvent.click(await screen.findByRole("button", { name: labels.retryTournamentLists }))
+  expect(await screen.findByRole("button", { name: labels.nextDecks })).toBeTruthy()
+})
+
 test("a visitor opening a tournament link never requests a snapshot or feed", () => {
   session.me = null
   render(<TournamentsPage />)

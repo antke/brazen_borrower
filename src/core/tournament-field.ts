@@ -115,7 +115,7 @@ export function useTournamentFile() {
           }
           const current = new Set(feed.batches)
           for (const id of cache.keys()) if (!current.has(id)) cache.delete(id)
-          const players = feed.allowed ? await read<Record<string, string>>("/api/tournaments?players") : {}
+          const players = feed.allowed ? await read<Record<string, string>>("/api/tournaments?players=1") : {}
           const pending = feed.batches.filter(id => !cache.has(id))
           await Promise.all(Array.from({ length: Math.min(3, pending.length) }, async () => {
             while (pending.length) {
@@ -136,8 +136,13 @@ export function useTournamentFile() {
       }
       if (!signal.aborted && live) timer = setTimeout(() => refresh(base), 3600000)
     }
-    read<TournamentField>("/api/tournaments?snapshot").then(file => {
+    // Keep an explicit value on each flag. Dropping an empty flag returns the feed instead.
+    read<TournamentField>("/api/tournaments?snapshot=1").then(file => {
       if (signal.aborted) return
+      if (!Array.isArray(file?.names) || !file.legends || typeof file.legends !== "object") {
+        setFailed(true)
+        return
+      }
       if (file.events?.some(e => e.id)) void refresh(file)
       else setSnapshot({ file, member })
     }, () => {
